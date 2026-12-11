@@ -9,6 +9,7 @@ from tikra.core.config import Settings
 from tikra.core.exceptions import register_exception_handlers
 from tikra.core.security import NonceManager
 from tikra.db.session import create_db_engine, init_db
+from tikra.services.mikrotik import DummyCAProvider
 
 
 def create_app() -> FastAPI:
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     app.state.settings = settings
     app.state.nonce_manager = NonceManager()
     app.state.session_factory = session_factory
+    app.state.ca_provider = DummyCAProvider()
 
     register_exception_handlers(app)
 

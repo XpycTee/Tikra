@@ -9,9 +9,11 @@ from sqlalchemy.orm import selectinload
 
 from tikra.api.dependencies import VerifiedJwsRequest, verify_new_account_jws, verify_account_jws
 from tikra.services.checker import is_domain_allowed, verify_dns01, verify_http01
+from tikra.services.mikrotik import CAProvider
 from tikra.core.exceptions import AcmeError
 from tikra.core.config import Settings
 from tikra.core.security import verify_eab
+from tikra.core.csr import parse_and_validate_csr
 from tikra.db.models import Account, Authorization, Challenge, Order
 from tikra.db.session import get_session
 
@@ -309,3 +311,72 @@ async def post_challenge(
         await session.commit()
 
     return serialize_challenge(challenge, settings)
+
+
+@router.post("/order/{order_id}/finalize")
+async def finalize_order(
+    order_id: int,
+    request: Request,
+    jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
+    session: AsyncSession = Depends(get_session),
+) -> JSONResponse:
+    """Validate CSR, issue the certificate via CA provider, and transition order to valid."""
+    settings: Settings = request.app.state.settings
+    payload = jws_req.payload or {}
+    csr_b64 = payload.get("csr")
+
+    if not csr_b64 or not isinstance(csr_b64, str):
+        raise AcmeError("badCSR", "Missing 'csr' field in finalize payload")
+
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id, Order.account_id == jws_req.account.id)
+    )
+    if order is None:
+        raise AcmeError("malformed", "Order not found", status_code=404)
+
+    if order.status != "ready":
+        raise AcmeError("orderNotReady", f"Order status is '{order.status}', expected 'ready'")
+
+    expected_domains = [ident["value"] for ident in order.identifiers]
+    csr_der = parse_and_validate_csr(csr_b64, expected_domains)
+
+    order.status = "processing"
+    await session.commit()
+
+    try:
+        ca_provider: CAProvider = request.app.state.ca_provider
+        cert_chain_pem = await ca_provider.sign_csr(csr_der)
+    except Exception as exc:
+        order.status = "invalid"
+        await session.commit()
+        raise AcmeError("serverInternal", f"CA signing failed: {exc}") from exc
+
+    order.certificate_pem = cert_chain_pem
+    order.status = "valid"
+    await session.commit()
+    await session.refresh(order)
+
+    return JSONResponse(
+        status_code=200,
+        headers={"Location": settings.build_url(f"/order/{order.id}")},
+        content=serialize_order(order, settings),
+    )
+
+@router.post("/cert/{order_id}")
+async def download_certificate(
+    order_id: int,
+    jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Serve the issued PEM certificate chain via POST-as-GET."""
+    order = await session.scalar(
+        select(Order).where(Order.id == order_id, Order.account_id == jws_req.account.id)
+    )
+    if order is None or order.status != "valid" or not order.certificate_pem:
+        raise AcmeError("malformed", "Certificate is not available", status_code=404)
+
+    return Response(
+        status_code=200,
+        content=order.certificate_pem,
+        media_type="application/pem-certificate-chain",
+    )

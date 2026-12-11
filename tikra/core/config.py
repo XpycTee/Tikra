@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import ParseResult, urlunparse
 
 from environs import Env
@@ -13,6 +14,7 @@ class Settings:
     eab_required: bool = False
     eab_kid: str | None = None
     eab_hmac_key: str | None = None
+    data_dir: Path = Path("/data")
     debug: bool = False
 
     def __post_init__(self) -> None:
@@ -34,6 +36,7 @@ class Settings:
             eab_required=env.bool("TIKRA_EAB_ENABLED", False),
             eab_kid=env.str("TIKRA_EAB_KID", None),
             eab_hmac_key=env.str("TIKRA_EAB_HMAC_KEY", None),
+            data_dir=env.path("TIKRA_DATA_DIR", Path("/data")),
         )
 
     @property

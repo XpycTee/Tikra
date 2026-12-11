@@ -1,0 +1,51 @@
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+# Маппинг стандартных типов ошибок RFC 8555 на HTTP-статусы
+ACME_ERROR_STATUS_CODES: dict[str, int] = {
+    "accountDoesNotExist": 400,
+    "alreadyRevoked": 400,
+    "badCSR": 400,
+    "badNonce": 400,
+    "badPublicKey": 400,
+    "badRevocationReason": 400,
+    "badSignatureAlgorithm": 400,
+    "caa": 403,
+    "compound": 400,
+    "connection": 400,
+    "dns": 400,
+    "externalAccountRequired": 403,
+    "incorrectResponse": 400,
+    "invalidContact": 400,
+    "malformed": 400,
+    "orderNotReady": 403,
+    "rateLimited": 429,
+    "rejectedIdentifier": 400,
+    "serverInternal": 500,
+    "tls": 400,
+    "unauthorized": 403,
+    "unsupportedContact": 400,
+    "unsupportedIdentifier": 400,
+    "userActionRequired": 403,
+}
+
+
+class AcmeError(Exception):
+    def __init__(self, error_type: str, detail: str, status_code: int | None = None) -> None:
+        self.error_type = error_type
+        self.detail = detail
+        self.status_code = status_code or ACME_ERROR_STATUS_CODES.get(error_type, 400)
+        super().__init__(detail)
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AcmeError)
+    async def acme_error_handler(request: Request, exc: AcmeError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            media_type="application/problem+json",
+            content={
+                "type": f"urn:ietf:params:acme:error:{exc.error_type}",
+                "detail": exc.detail,
+            },
+        )

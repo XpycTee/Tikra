@@ -1,16 +1,37 @@
+from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tikra.api.routes import router 
 from tikra.core.config import Settings
+from tikra.core.exceptions import register_exception_handlers
 from tikra.core.security import NonceManager
+from tikra.db.session import create_db_engine, init_db
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Tikra: Lightweight ACME Registration Authority", debug=False)
-    app.state.settings = Settings.from_environment()
+    settings = Settings.from_environment()
+    engine = create_db_engine(settings.data_dir / "tikra.db")
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await init_db(engine)
+        yield
+        await engine.dispose()
+
+    app = FastAPI(
+        title="Tikra: Lightweight ACME Registration Authority",
+        debug=False,
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
     app.state.nonce_manager = NonceManager()
+    app.state.session_factory = session_factory
+
+    register_exception_handlers(app)
 
     @app.middleware("http")
     async def add_acme_nonce_header(request: Request, call_next):
@@ -19,9 +40,8 @@ def create_app() -> FastAPI:
             response.headers["Replay-Nonce"] = request.app.state.nonce_manager.generate()
         response.headers["Cache-Control"] = "no-store"
         return response
-    
-    app.include_router(router)
 
+    app.include_router(router)
     return app
 
 

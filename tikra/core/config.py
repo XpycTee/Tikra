@@ -10,7 +10,7 @@ env.read_env()
 @dataclass(frozen=True)
 class Settings:
     base_url: ParseResult
-    whitelist_mode: bool = False 
+    skip_validation: bool = False 
     eab_required: bool = False
     eab_kid: str | None = None
     eab_hmac_key: str | None = None
@@ -19,20 +19,20 @@ class Settings:
 
     def __post_init__(self) -> None:
         # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set
-        if self.whitelist_mode and not self.eab_required:
+        if self.skip_validation and not self.eab_required:
             object.__setattr__(self, "eab_required", True)
 
         # Verify that the EAB keys are actually passed when EAB is active
         if self.eab_required and (not self.eab_kid or not self.eab_hmac_key):
             raise ValueError(
-                "TIKRA_EAB_KID and TIKRA_EAB_HMAC_KEY must be set when EAB or whitelist_mode is enabled."
+                "TIKRA_EAB_KID and TIKRA_EAB_HMAC_KEY must be set when EAB or skip_validation is enabled."
             )
 
     @classmethod
     def from_environment(cls) -> "Settings":
         return cls(
             base_url=env.url("TIKRA_BASE_URL"),
-            whitelist_mode=env.bool("TIKRA_WHITELIST_MODE", False),
+            skip_validation=env.bool("TIKRA_SKIP_VALIDATION", False),
             eab_required=env.bool("TIKRA_EAB_ENABLED", False),
             eab_kid=env.str("TIKRA_EAB_KID", None),
             eab_hmac_key=env.str("TIKRA_EAB_HMAC_KEY", None),

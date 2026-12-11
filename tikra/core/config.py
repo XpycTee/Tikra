@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import ipaddress
 from pathlib import Path
 from urllib.parse import ParseResult, urlunparse
 
@@ -6,6 +7,11 @@ from environs import Env
 
 env = Env()
 env.read_env()
+
+
+def _parse_clean_list(raw_items: list[str]) -> tuple[str, ...]:
+    return tuple(item.strip() for item in raw_items if item.strip())
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -15,6 +21,8 @@ class Settings:
     eab_kid: str | None = None
     eab_hmac_key: str | None = None
     data_dir: Path = Path("/data")
+    allowed_domains: tuple[str, ...] = ()
+    dns_resolvers: tuple[str, ...] = ()
     debug: bool = False
 
     def __post_init__(self) -> None:
@@ -28,6 +36,14 @@ class Settings:
                 "TIKRA_EAB_KID and TIKRA_EAB_HMAC_KEY must be set when EAB or skip_validation is enabled."
             )
 
+        for resolver_ip in self.dns_resolvers:
+            try:
+                ipaddress.ip_address(resolver_ip)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid IP address in TIKRA_DNS_RESOLVERS: '{resolver_ip}'"
+                ) from exc
+
     @classmethod
     def from_environment(cls) -> "Settings":
         return cls(
@@ -37,6 +53,8 @@ class Settings:
             eab_kid=env.str("TIKRA_EAB_KID", None),
             eab_hmac_key=env.str("TIKRA_EAB_HMAC_KEY", None),
             data_dir=env.path("TIKRA_DATA_DIR", Path("/data")),
+            allowed_domains=_parse_clean_list(env.list("TIKRA_ALLOWED_DOMAINS", [])),
+            dns_resolvers=_parse_clean_list(env.list("TIKRA_DNS_RESOLVERS", [])),
         )
 
     @property

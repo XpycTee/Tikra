@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from urllib.parse import ParseResult
+from urllib.parse import ParseResult, urlunparse
 
 from environs import Env
 
@@ -9,16 +9,46 @@ env.read_env()
 @dataclass(frozen=True)
 class Settings:
     base_url: ParseResult
+    whitelist_mode: bool = False 
+    eab_required: bool = False
+    eab_kid: str | None = None
+    eab_hmac_key: str | None = None
     debug: bool = False
 
+    def __post_init__(self) -> None:
+        # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set
+        if self.whitelist_mode and not self.eab_required:
+            object.__setattr__(self, "eab_required", True)
+
+        # Verify that the EAB keys are actually passed when EAB is active
+        if self.eab_required and (not self.eab_kid or not self.eab_hmac_key):
+            raise ValueError(
+                "TIKRA_EAB_KID and TIKRA_EAB_HMAC_KEY must be set when EAB or whitelist_mode is enabled."
+            )
 
     @classmethod
     def from_environment(cls) -> "Settings":
         return cls(
             base_url=env.url("TIKRA_BASE_URL"),
+            whitelist_mode=env.bool("TIKRA_WHITELIST_MODE", False),
+            eab_required=env.bool("TIKRA_EAB_ENABLED", False),
+            eab_kid=env.str("TIKRA_EAB_KID", None),
+            eab_hmac_key=env.str("TIKRA_EAB_HMAC_KEY", None),
         )
 
     @property
     def debug_payloads(self) -> bool:
         """Whether request payload summaries may be written to the logs."""
         return self.debug
+
+    def build_url(self, endpoint: str) -> str:
+        """Returns the full URL for the endpoint without modifying the original base_url."""
+        base_path = self.base_url.path.rstrip("/")
+        clean_endpoint = "/" + endpoint.lstrip("/")
+        updated = self.base_url._replace(
+            path=f"{base_path}{clean_endpoint}",
+            params="",
+            query="",
+            fragment="",
+        )
+        return urlunparse(updated)

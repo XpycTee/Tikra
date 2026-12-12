@@ -14,13 +14,15 @@ from cryptography.x509.oid import NameOID
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from joserfc import jws
-from joserfc.jwk import ECKey, generate_key
+from joserfc.jwk import ECKey, OctKey, generate_key
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tikra.api.routes import router
 from tikra.core.config import Settings
 from tikra.core.exceptions import AcmeError, register_exception_handlers
 from tikra.core.security import ACME_JWS_REGISTRY, NonceManager
+from tikra.db.models import Account
 from tikra.db.session import create_db_engine, init_db
 from tikra.services.mikrotik import DummyCAProvider
 
@@ -92,6 +94,36 @@ def _signed_request(
     )
 
 
+def _make_eab(app: FastAPI, key: ECKey, hmac_key: bytes) -> dict[str, str]:
+    return jws.serialize_json(
+        {
+            "protected": {
+                "alg": "HS256",
+                "kid": app.state.settings.eab_kid,
+                "url": app.state.settings.build_url("/account"),
+            }
+        },
+        json.dumps(key.as_dict(private=False)).encode(),
+        OctKey.import_key(hmac_key),
+        algorithms=["HS256"],
+        registry=ACME_JWS_REGISTRY,
+    )
+
+
+def _enable_eab(app: FastAPI, *, skip_validation: bool = False) -> bytes:
+    hmac_key = b"test-eab-secret-that-is-long-enough"
+    app.state.settings = Settings(
+        base_url=app.state.settings.base_url,
+        data_dir=app.state.settings.data_dir,
+        allowed_domains=app.state.settings.allowed_domains,
+        eab_required=True,
+        eab_kid="test-account-key",
+        eab_hmac_key=_b64url(hmac_key),
+        skip_validation=skip_validation,
+    )
+    return hmac_key
+
+
 async def _create_account(
     client: AsyncClient,
     app: FastAPI,
@@ -102,6 +134,31 @@ async def _create_account(
         "/account",
         key,
         json.dumps({"contact": ["mailto:admin@example.test"]}).encode(),
+    )
+    response = await client.post(
+        "/account",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert response.status_code == 201, response.text
+    return response.headers["Location"]
+
+
+async def _create_account_with_eab(
+    client: AsyncClient,
+    app: FastAPI,
+    key: ECKey,
+    hmac_key: bytes,
+) -> str:
+    payload = {
+        "contact": ["mailto:admin@example.test"],
+        "externalAccountBinding": _make_eab(app, key, hmac_key),
+    }
+    envelope = _signed_request(
+        app,
+        "/account",
+        key,
+        json.dumps(payload).encode(),
     )
     response = await client.post(
         "/account",
@@ -406,3 +463,581 @@ async def test_order_status_is_not_visible_to_another_account(
 
     assert response.status_code == 404
     assert response.json()["type"] == "urn:ietf:params:acme:error:malformed"
+
+
+@pytest.mark.asyncio
+async def test_account_dependency_rejects_malformed_jws_envelopes(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+
+    valid_envelope = _signed_request(app, "/account", key, b"{}")
+    malformed_protected = dict(valid_envelope)
+    malformed_protected["protected"] = _b64url(b"not-json")
+
+    wrong_url = dict(valid_envelope)
+    wrong_url_header = json.loads(
+        base64.urlsafe_b64decode(
+            wrong_url["protected"] + "=" * (-len(wrong_url["protected"]) % 4)
+        )
+    )
+    wrong_url_header["url"] = "https://ra.example.test/other"
+    wrong_url["protected"] = _b64url(json.dumps(wrong_url_header).encode())
+
+    bad_nonce = dict(valid_envelope)
+    bad_nonce_header = json.loads(
+        base64.urlsafe_b64decode(
+            bad_nonce["protected"] + "=" * (-len(bad_nonce["protected"]) % 4)
+        )
+    )
+    bad_nonce_header["nonce"] = "not-a-live-nonce"
+    bad_nonce["protected"] = _b64url(json.dumps(bad_nonce_header).encode())
+
+    requests = [
+        (b"{", {"Content-Type": "application/jose+json"}, "malformed"),
+        (
+            json.dumps({"protected": "x"}).encode(),
+            {"Content-Type": "application/jose+json"},
+            "malformed",
+        ),
+        (
+            json.dumps(malformed_protected).encode(),
+            {"Content-Type": "application/jose+json"},
+            "malformed",
+        ),
+        (
+            json.dumps(wrong_url).encode(),
+            {"Content-Type": "application/jose+json"},
+            "unauthorized",
+        ),
+        (
+            json.dumps(bad_nonce).encode(),
+            {"Content-Type": "application/jose+json"},
+            "badNonce",
+        ),
+        (
+            json.dumps(valid_envelope).encode(),
+            {"Content-Type": "application/json"},
+            "malformed",
+        ),
+    ]
+
+    for body, headers, error_type in requests:
+        response = await client.post("/account", content=body, headers=headers)
+        assert response.json()["type"].endswith(f":{error_type}")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("header", "expected_error"),
+    [
+        ({"alg": "ES256"}, "malformed"),
+        ({"alg": "ES256", "kid": "account"}, "malformed"),
+        ({"alg": "ES256", "jwk": {"kty": "unsupported"}}, "badPublicKey"),
+    ],
+)
+async def test_new_account_dependency_requires_supported_jwk(
+    acme_client: tuple[AsyncClient, FastAPI],
+    header: dict[str, object],
+    expected_error: str,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    envelope = _signed_request(app, "/account", key, b"{}")
+    protected = json.loads(
+        base64.urlsafe_b64decode(
+            envelope["protected"] + "=" * (-len(envelope["protected"]) % 4)
+        )
+    )
+    protected.pop("jwk", None)
+    protected.update(header)
+    envelope["protected"] = _b64url(json.dumps(protected).encode())
+
+    response = await client.post(
+        "/account",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+
+    assert response.json()["type"].endswith(f":{expected_error}")
+
+
+@pytest.mark.asyncio
+async def test_account_dependency_rejects_invalid_kid_and_inactive_accounts(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+
+    for kid in (
+        "https://attacker.example/account/1",
+        "https://ra.example.test/account/not-an-id",
+        "https://ra.example.test/account/999999",
+    ):
+        envelope = _signed_request(app, "/order", key, b"", account_url=kid)
+        response = await client.post(
+            "/order",
+            json=envelope,
+            headers={"Content-Type": "application/jose+json"},
+        )
+        assert response.json()["type"].endswith(":accountDoesNotExist")
+
+    account_url = await _create_account(client, app, key)
+    account_id = int(account_url.rsplit("/", maxsplit=1)[-1])
+    async with app.state.session_factory() as session:
+        account = await session.scalar(select(Account).where(Account.id == account_id))
+        assert account is not None
+        account.status = "deactivated"
+        await session.commit()
+
+    envelope = _signed_request(
+        app,
+        "/order",
+        key,
+        b"",
+        account_url=account_url,
+    )
+    response = await client.post(
+        "/order",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert response.json()["type"].endswith(":accountDoesNotExist")
+
+
+@pytest.mark.asyncio
+async def test_account_dependency_rejects_jwk_instead_of_kid(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    envelope = _signed_request(app, "/order", key, b"")
+    protected = json.loads(
+        base64.urlsafe_b64decode(
+            envelope["protected"] + "=" * (-len(envelope["protected"]) % 4)
+        )
+    )
+    protected.pop("jwk", None)
+    protected.pop("kid", None)
+    protected["jwk"] = key.as_dict(private=False)
+    envelope["protected"] = _b64url(json.dumps(protected).encode())
+
+    response = await client.post(
+        "/order",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+
+    assert response.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_account_registration_requires_valid_eab_and_supports_only_return_existing(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    hmac_key = _enable_eab(app)
+    key = _new_client_key()
+
+    directory = await client.get("/directory")
+    assert directory.json()["meta"] == {"externalAccountRequired": True}
+
+    missing_binding = _signed_request(
+        app,
+        "/account",
+        key,
+        json.dumps({"contact": []}).encode(),
+    )
+    missing_response = await client.post(
+        "/account",
+        json=missing_binding,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert missing_response.json()["type"].endswith(":externalAccountRequired")
+
+    account_url = await _create_account_with_eab(client, app, key, hmac_key)
+    only_existing = _signed_request(
+        app,
+        "/account",
+        key,
+        json.dumps({"onlyReturnExisting": True}).encode(),
+    )
+    existing_response = await client.post(
+        "/account",
+        json=only_existing,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert existing_response.status_code == 200
+    assert existing_response.headers["Location"] == account_url
+
+    unknown_key = _new_client_key()
+    only_unknown = _signed_request(
+        app,
+        "/account",
+        unknown_key,
+        json.dumps({"onlyReturnExisting": True}).encode(),
+    )
+    unknown_response = await client.post(
+        "/account",
+        json=only_unknown,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert unknown_response.json()["type"].endswith(":accountDoesNotExist")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("identifiers", "expected_error"),
+    [
+        (None, "malformed"),
+        ([], "malformed"),
+        ([{"type": "ip", "value": "192.0.2.1"}], "unsupportedIdentifier"),
+        ([{"type": "dns"}], "unsupportedIdentifier"),
+    ],
+)
+async def test_order_rejects_invalid_identifiers(
+    acme_client: tuple[AsyncClient, FastAPI],
+    identifiers: object,
+    expected_error: str,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+
+    response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        key,
+        account_url,
+        {"identifiers": identifiers},
+    )
+
+    assert response.json()["type"].endswith(f":{expected_error}")
+
+
+@pytest.mark.asyncio
+async def test_wildcard_order_offers_only_dns_challenge(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+    response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "*.example.test"}]},
+    )
+
+    assert response.status_code == 201
+    authorization = await _post_as_account(
+        client,
+        app,
+        response.json()["authorizations"][0].removeprefix(
+            "https://ra.example.test"
+        ),
+        key,
+        account_url,
+    )
+    assert authorization.json()["identifier"]["value"] == "example.test"
+    assert authorization.json()["wildcard"] is True
+    assert [c["type"] for c in authorization.json()["challenges"]] == ["dns-01"]
+
+
+@pytest.mark.asyncio
+async def test_dns_challenge_is_verified_once_and_makes_order_ready(
+    acme_client: tuple[AsyncClient, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    authorization = await _post_as_account(
+        client,
+        app,
+        order_response.json()["authorizations"][0].removeprefix(
+            "https://ra.example.test"
+        ),
+        key,
+        account_url,
+    )
+    dns_challenge = next(
+        c for c in authorization.json()["challenges"] if c["type"] == "dns-01"
+    )
+    calls = 0
+
+    async def verify_dns(domain: str, token: str, thumbprint: str, *, resolvers: tuple[str, ...]) -> None:
+        nonlocal calls
+        calls += 1
+        assert domain == "www.example.test"
+        assert token
+        assert thumbprint == key.thumbprint()
+        assert resolvers == ()
+
+    monkeypatch.setattr("tikra.api.routes.verify_dns01", verify_dns)
+    challenge_path = dns_challenge["url"].removeprefix("https://ra.example.test")
+    for _ in range(2):
+        challenge = await _post_as_account(
+            client,
+            app,
+            challenge_path,
+            key,
+            account_url,
+            {},
+        )
+        assert challenge.json()["status"] == "valid"
+
+    order_id = order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+    status = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}",
+        key,
+        account_url,
+    )
+    assert calls == 1
+    assert status.json()["status"] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_multi_domain_order_becomes_ready_after_last_authorization(
+    acme_client: tuple[AsyncClient, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        key,
+        account_url,
+        {
+            "identifiers": [
+                {"type": "dns", "value": "www.example.test"},
+                {"type": "dns", "value": "api.example.test"},
+            ]
+        },
+    )
+    assert order_response.status_code == 201
+
+    async def verify_http(domain: str, token: str, thumbprint: str) -> None:
+        assert domain in {"www.example.test", "api.example.test"}
+        assert token
+        assert thumbprint == key.thumbprint()
+
+    monkeypatch.setattr("tikra.api.routes.verify_http01", verify_http)
+
+    order_path = order_response.headers["Location"].removeprefix(
+        "https://ra.example.test"
+    )
+    authz_paths = order_response.json()["authorizations"]
+    for index, authorization_url in enumerate(authz_paths):
+        authorization = await _post_as_account(
+            client,
+            app,
+            authorization_url.removeprefix("https://ra.example.test"),
+            key,
+            account_url,
+        )
+        challenge = next(
+            c for c in authorization.json()["challenges"] if c["type"] == "http-01"
+        )
+        response = await _post_as_account(
+            client,
+            app,
+            challenge["url"].removeprefix("https://ra.example.test"),
+            key,
+            account_url,
+            {},
+        )
+        assert response.json()["status"] == "valid"
+        order_status = await _post_as_account(
+            client,
+            app,
+            order_path,
+            key,
+            account_url,
+        )
+        assert order_status.json()["status"] == (
+            "ready" if index == 1 else "pending"
+        )
+
+
+@pytest.mark.asyncio
+async def test_missing_challenge_and_authorization_return_not_found(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+
+    for path in ("/challenge/999999", "/authz/999999"):
+        response = await _post_as_account(client, app, path, key, account_url, {})
+        assert response.status_code == 404
+        assert response.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_skip_validation_eab_order_and_certificate_access(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    hmac_key = _enable_eab(app, skip_validation=True)
+    owner_key = _new_client_key()
+    owner_url = await _create_account_with_eab(client, app, owner_key, hmac_key)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        owner_key,
+        owner_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert order_response.json()["status"] == "ready"
+
+    authorization = await _post_as_account(
+        client,
+        app,
+        order_response.json()["authorizations"][0].removeprefix(
+            "https://ra.example.test"
+        ),
+        owner_key,
+        owner_url,
+    )
+    assert authorization.json()["status"] == "valid"
+    assert authorization.json()["challenges"] == []
+
+    order_id = order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+    finalized = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}/finalize",
+        owner_key,
+        owner_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+    assert finalized.status_code == 200
+
+    own_certificate = await _post_as_account(
+        client,
+        app,
+        f"/cert/{order_id}",
+        owner_key,
+        owner_url,
+    )
+    assert own_certificate.status_code == 200
+
+    other_key = _new_client_key()
+    other_url = await _create_account_with_eab(
+        client,
+        app,
+        other_key,
+        hmac_key,
+    )
+    foreign_certificate = await _post_as_account(
+        client,
+        app,
+        f"/cert/{order_id}",
+        other_key,
+        other_url,
+    )
+    assert foreign_certificate.status_code == 404
+    assert foreign_certificate.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_ca_signing_failure_invalidates_order_and_bad_csr_is_reported(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    hmac_key = _enable_eab(app, skip_validation=True)
+    key = _new_client_key()
+    account_url = await _create_account_with_eab(client, app, key, hmac_key)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    order_id = order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+
+    missing_csr = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}/finalize",
+        key,
+        account_url,
+        {},
+    )
+    assert missing_csr.json()["type"].endswith(":badCSR")
+
+    missing_order = await _post_as_account(
+        client,
+        app,
+        "/order/999999/finalize",
+        key,
+        account_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+    assert missing_order.status_code == 404
+    assert missing_order.json()["type"].endswith(":malformed")
+
+    bad_csr = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}/finalize",
+        key,
+        account_url,
+        {"csr": "not-a-csr"},
+    )
+    assert bad_csr.json()["type"].endswith(":badCSR")
+
+    class FailingCA:
+        async def sign_csr(self, csr_der: bytes) -> str:
+            raise RuntimeError("test signing failure")
+
+    app.state.ca_provider = FailingCA()
+    failed = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}/finalize",
+        key,
+        account_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+    assert failed.status_code == 500
+    assert failed.json()["type"].endswith(":serverInternal")
+
+    order_status = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}",
+        key,
+        account_url,
+    )
+    assert order_status.json()["status"] == "invalid"
+
+    certificate = await _post_as_account(
+        client,
+        app,
+        f"/cert/{order_id}",
+        key,
+        account_url,
+    )
+    assert certificate.status_code == 404

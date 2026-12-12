@@ -236,3 +236,73 @@ def test_verify_eab_rejects_invalid_signature() -> None:
         )
 
     assert exc_info.value.error_type == "unauthorized"
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [
+        {},
+        {"protected": _b64url(b"not-json")},
+    ],
+)
+def test_verify_eab_rejects_missing_or_malformed_protected_header(
+    envelope: dict[str, str],
+) -> None:
+    with pytest.raises(AcmeError) as exc_info:
+        verify_eab(
+            eab_envelope=envelope,
+            expected_kid="test-account-key",
+            hmac_key_b64=_b64url(b"test-eab-secret-that-is-long-enough"),
+            expected_url="https://ra.example.test/account",
+            client_jwk_thumbprint="unused",
+        )
+
+    assert exc_info.value.error_type == "malformed"
+
+
+def test_verify_eab_rejects_non_object_payload() -> None:
+    hmac_key = b"test-eab-secret-that-is-long-enough"
+    envelope = _signed_jws(
+        b"",
+        OctKey.import_key(hmac_key),
+        {
+            "alg": "HS256",
+            "kid": "test-account-key",
+            "url": "https://ra.example.test/account",
+        },
+    )
+
+    with pytest.raises(AcmeError) as exc_info:
+        verify_eab(
+            eab_envelope=envelope,
+            expected_kid="test-account-key",
+            hmac_key_b64=_b64url(hmac_key),
+            expected_url="https://ra.example.test/account",
+            client_jwk_thumbprint="unused",
+        )
+
+    assert exc_info.value.error_type == "malformed"
+
+
+def test_verify_eab_rejects_invalid_embedded_jwk() -> None:
+    hmac_key = b"test-eab-secret-that-is-long-enough"
+    envelope = _signed_jws(
+        b'{"kty":"unsupported"}',
+        OctKey.import_key(hmac_key),
+        {
+            "alg": "HS256",
+            "kid": "test-account-key",
+            "url": "https://ra.example.test/account",
+        },
+    )
+
+    with pytest.raises(AcmeError) as exc_info:
+        verify_eab(
+            eab_envelope=envelope,
+            expected_kid="test-account-key",
+            hmac_key_b64=_b64url(hmac_key),
+            expected_url="https://ra.example.test/account",
+            client_jwk_thumbprint="unused",
+        )
+
+    assert exc_info.value.error_type == "malformed"

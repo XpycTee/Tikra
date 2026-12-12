@@ -95,15 +95,54 @@ For local development, set `TIKRA_DEBUG=true` to select the in-memory
 `DummyCAProvider`; this overrides `TIKRA_CA_PROVIDER`. Selecting
 `TIKRA_CA_PROVIDER=dummy` without debug mode is rejected at startup.
 
-The RouterOS REST API must be reachable over HTTPS. Certificate verification is
-always enabled: use a certificate trusted by the system or set
-`TIKRA_MIKROTIK_TLS_CA_FILE` to the CA certificate that issued the RouterOS
-HTTPS certificate. Do not expose the REST service to untrusted networks. Use a
-dedicated RouterOS user with only the required `api`, `rest-api`, `write`,
-`sensitive`, `ftp`, and `test` policies, and restrict access to the Tikra host.
+#### Preparing RouterOS
+
+Configure the following objects before starting Tikra with the RouterOS provider:
+
+1. **Create or identify the root/signing CA.** Create a CA certificate in the
+   RouterOS certificate store, or use an existing CA that you control. The CA
+   name configured in `TIKRA_MIKROTIK_CA_NAME` must match this certificate
+   exactly. Tikra does not create or replace the root CA.
+2. **Create a dedicated REST user.** Create a separate RouterOS user for Tikra
+   and set `TIKRA_MIKROTIK_USER` and `TIKRA_MIKROTIK_PASSWORD`.
+3. **Assign RouterOS rights.** Create a dedicated group or use an existing group
+   with these policies: `rest-api`, `api`, `read`, `write`, `sensitive`, `ftp`,
+   `policy`, and `test`. Assign the group to the Tikra REST user.
+
+   These policies cover the REST operations used by Tikra: certificate listing
+   and signing, certificate export, and temporary CSR/exported-file
+   upload, read, and delete.
+4. **Enable the HTTPS REST API.** Configure RouterOS HTTPS on a private address
+   or dedicated management interface, and set `TIKRA_MIKROTIK_URL` to its
+   `https://<host>` or `https://<host>/rest` URL. Restrict access to the Tikra
+   host with RouterOS firewall rules.
+5. **Install a trusted certificate for the RouterOS HTTPS service.** Generate or
+   import a server certificate for the RouterOS management hostname, or issue it
+   with the root CA used by your private PKI. The certificate must match the
+   hostname in `TIKRA_MIKROTIK_URL`. Tikra performs HTTPS certificate
+   verification and does not disable it.
+6. **Configure trust for Tikra.** Use a certificate trusted by the system where
+   Tikra runs, or set `TIKRA_MIKROTIK_TLS_CA_FILE` to a PEM file containing the
+   CA certificate that issued the RouterOS HTTPS certificate. Do not pass
+   `TIKRA_MIKROTIK_URL` credentials in the URL.
+
+The TLS setup for RouterOS REST is separate from ACME challenge validation.
+HTTP-01 and DNS-01 trust and reachability are provided by the ACME server and
+the configured domain infrastructure; they are not determined by the root CA
+stored on RouterOS.
+
+Tikra uses these REST operations:
+
+- list certificates;
+- upload a temporary CSR file;
+- sign a certificate request with the configured CA;
+- export the leaf and CA certificates;
+- read exported certificate files;
+- remove temporary CSR and exported files.
+
 RouterOS limits `/file` text contents to under 60 KiB and `/file/read` responses
 to 32 KiB per request. RouterOS retains issued certificates in its certificate
-store; Tikra removes the temporary CSR and exported files.
+store; Tikra removes its temporary CSR and exported files.
 
 ## ACME flow
 

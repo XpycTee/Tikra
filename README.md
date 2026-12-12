@@ -90,6 +90,18 @@ Tikra, then checks that its data directory can be created and written before
 starting Uvicorn. Invalid configuration or an unwritable data directory stops
 startup with an error.
 
+### Publishing a release image
+
+Pushing a tag in `vMAJOR.MINOR.PATCH` format (for example, `v1.2.3`) starts the
+GitHub Actions workflow that builds and publishes `linux/amd64` and
+`linux/arm64` images to `ghcr.io/<owner>/tikra`. Stable releases get the image
+tags `1.2.3`, `1.2`, `1`, and `latest`.
+
+Pre-releases are also supported, for example `v1.2.3-beta.1` or `v1.2.3-rc.1`.
+They are published with their exact version tag (such as `1.2.3-rc.1`) and
+never update `latest` or the stable version tags. The workflow uses the
+repository's `GITHUB_TOKEN` to publish to GitHub Container Registry.
+
 ## Configuration
 
 Configuration is read from environment variables and `.env` at application startup.

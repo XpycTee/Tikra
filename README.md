@@ -62,6 +62,34 @@ Start the server:
 
 The directory is available at `http://localhost:8000/directory`.
 
+## Docker
+
+Docker Compose reads application settings from `.env`. Create it from the
+example and configure the public base URL and RouterOS CA credentials (or
+intentionally enable debug mode for local testing):
+
+```bash
+cp example.env .env
+```
+
+Build and start Tikra:
+
+```bash
+docker compose up --build -d
+docker compose logs -f tikra
+```
+
+The service listens on port `8000`. Compose sets `TIKRA_DATA_DIR=/data` and
+stores the SQLite database in the persistent `tikra-data` volume. Stopping the
+service with `docker compose down` keeps the database; remove the volume only
+when you intend to delete that data. The image runs as a non-root user and
+does not include `.env` or other local data.
+
+The container entrypoint validates the same application settings used by
+Tikra, then checks that its data directory can be created and written before
+starting Uvicorn. Invalid configuration or an unwritable data directory stops
+startup with an error.
+
 ## Configuration
 
 Configuration is read from environment variables and `.env` at application startup.
@@ -234,9 +262,10 @@ Tests use `tmp_path` or in-memory/temporary databases. Avoid running test fixtur
 - `tikra/services/` - challenge checks and CA providers
 - `tests/` - pytest suite
 - `example.env` - example environment configuration
+- `Dockerfile`, `docker-compose.yml`, and `.dockerignore` - container build and run configuration
+- `docker-entrypoint.sh` - startup configuration and data-directory checks
 
 ## Current limitations
 
 - RouterOS signing is the default and requires an existing CA and a configured REST user. `DummyCAProvider` is restricted to debug mode.
-- `Dockerfile` and `docker-compose.yml` are currently empty.
 - `TIKRA_MODE` is not implemented. Validation is controlled by `TIKRA_SKIP_VALIDATION`.

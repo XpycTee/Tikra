@@ -1,0 +1,17 @@
+services:
+  tikra:
+    build:
+      context: .
+    image: tikra:local
+    env_file:
+      - .env
+    environment:
+      TIKRA_DATA_DIR: /data
+    ports:
+      - "8000:8000"
+    volumes:
+      - tikra-data:/data
+    restart: unless-stopped
+
+volumes:
+  tikra-data:

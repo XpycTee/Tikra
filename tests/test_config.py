@@ -129,10 +129,15 @@ def test_from_environment_reads_routeros_configuration(
         "TIKRA_MIKROTIK_PASSWORD": "test-password",
         "TIKRA_MIKROTIK_CA_NAME": "MyRootCA",
         "TIKRA_MIKROTIK_TLS_CA_FILE": "",
+        "TIKRA_MIKROTIK_TLS_VERIFY": "false",
     }
     stub_env = SimpleNamespace(
         url=lambda name: urlparse("https://ra.example.test"),
-        bool=lambda name, default: default,
+        bool=lambda name, default: (
+            env_values[name].lower() in {"true", "1", "yes"}
+            if name in env_values
+            else default
+        ),
         str=lambda name, default=None: env_values.get(name, default),
         path=lambda name, default: default,
         list=lambda name, default: default,
@@ -144,6 +149,7 @@ def test_from_environment_reads_routeros_configuration(
     assert settings.ca_provider == "routeros"
     assert settings.mikrotik_rest_url == "https://router.example.test/rest"
     assert settings.mikrotik_tls_ca_file is None
+    assert settings.mikrotik_tls_verify is False
 
 
 def test_from_environment_defaults_to_routeros_provider(

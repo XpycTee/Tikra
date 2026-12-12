@@ -123,6 +123,7 @@ Configuration is read from environment variables and `.env` at application start
 | `TIKRA_MIKROTIK_PASSWORD` | Required with RouterOS provider (the default) | Password for the RouterOS REST user |
 | `TIKRA_MIKROTIK_CA_NAME` | Required with RouterOS provider (the default) | Name of the CA already installed on RouterOS |
 | `TIKRA_MIKROTIK_TLS_CA_FILE` | Unset | Optional CA certificate file used to verify RouterOS's HTTPS certificate; system trust is used when unset |
+| `TIKRA_MIKROTIK_TLS_VERIFY` | `true` | Whether to verify RouterOS HTTPS certificates; set to `false` only on trusted private or testing networks |
 
 Boolean values use `true` or `false`. List values are comma-separated and ignore surrounding whitespace.
 
@@ -171,7 +172,9 @@ Configure the following objects before starting Tikra with the RouterOS provider
 6. **Configure trust for Tikra.** Use a certificate trusted by the system where
    Tikra runs, or set `TIKRA_MIKROTIK_TLS_CA_FILE` to a PEM file containing the
    CA certificate that issued the RouterOS HTTPS certificate. Do not pass
-   `TIKRA_MIKROTIK_URL` credentials in the URL.
+   `TIKRA_MIKROTIK_URL` credentials in the URL. Set
+   `TIKRA_MIKROTIK_TLS_VERIFY=false` to disable certificate verification, but
+   do this only on a trusted private or testing network.
 
 The TLS setup for RouterOS REST is separate from ACME challenge validation.
 HTTP-01 and DNS-01 trust and reachability are provided by the ACME server and

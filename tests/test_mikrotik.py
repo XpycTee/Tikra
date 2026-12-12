@@ -110,6 +110,7 @@ def _issue_leaf(
 def _routeros_settings(
     *,
     tls_ca_file: Path | None = None,
+    tls_verify: bool = True,
 ) -> Settings:
     return Settings(
         base_url=urlparse("https://ra.example.test"),
@@ -119,6 +120,7 @@ def _routeros_settings(
         mikrotik_password="test-password",
         mikrotik_ca_name="MyRootCA",
         mikrotik_tls_ca_file=tls_ca_file,
+        mikrotik_tls_verify=tls_verify,
     )
 
 
@@ -218,6 +220,31 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
     assert chain_certificates[0].issuer == chain_certificates[1].subject
     assert not files
     assert verify_values == [str(router_ca_file), str(router_ca_file)]
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_can_disable_tls_verification(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    verify_values: list[bool | str] = []
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(204)
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+
+    def client_factory(**kwargs):
+        verify_values.append(kwargs["verify"])
+        return original_client(transport=transport, **kwargs)
+
+    monkeypatch.setattr("tikra.services.mikrotik.httpx2.AsyncClient", client_factory)
+    provider = RouterOSCAProvider(_routeros_settings(tls_verify=False))
+
+    errors = await provider._cleanup_files(("tikra-test.csr",))
+
+    assert errors == []
+    assert verify_values == [False]
 
 
 @pytest.mark.asyncio

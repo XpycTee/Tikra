@@ -36,6 +36,7 @@ class Settings:
     mikrotik_password: str | None = field(default=None, repr=False)
     mikrotik_ca_name: str | None = None
     mikrotik_tls_ca_file: Path | None = None
+    mikrotik_tls_verify: bool = True
 
     def __post_init__(self) -> None:
         # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set
@@ -140,6 +141,7 @@ class Settings:
             mikrotik_tls_ca_file=_parse_optional_path(
                 env.str("TIKRA_MIKROTIK_TLS_CA_FILE", None)
             ),
+            mikrotik_tls_verify=env.bool("TIKRA_MIKROTIK_TLS_VERIFY", True),
         )
 
     @property

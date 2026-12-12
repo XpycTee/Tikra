@@ -95,7 +95,9 @@ class RouterOSCAProvider:
         temporary_files = [csr_file]
 
         verify: bool | str = (
-            str(self._settings.mikrotik_tls_ca_file)
+            False
+            if not self._settings.mikrotik_tls_verify
+            else str(self._settings.mikrotik_tls_ca_file)
             if self._settings.mikrotik_tls_ca_file is not None
             else True
         )
@@ -322,7 +324,9 @@ class RouterOSCAProvider:
     ) -> list[str]:
         errors: list[str] = []
         verify: bool | str = (
-            str(self._settings.mikrotik_tls_ca_file)
+            False
+            if not self._settings.mikrotik_tls_verify
+            else str(self._settings.mikrotik_tls_ca_file)
             if self._settings.mikrotik_tls_ca_file is not None
             else True
         )

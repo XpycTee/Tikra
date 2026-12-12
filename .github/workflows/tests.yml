@@ -20,7 +20,7 @@ jobs:
     env:
       TIKRA_BASE_URL: "http://localhost:8000"
       TIKRA_DEBUG: "true"
-      TIKRA_DATA_DIR: ${{ runner.temp }}/tikra-data
+      TIKRA_DATA_DIR: /tmp/tikra-data
     steps:
       - name: Check out repository
         uses: actions/checkout@v6

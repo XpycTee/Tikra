@@ -1,0 +1,44 @@
+import importlib
+from pathlib import Path
+from urllib.parse import urlparse
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from tikra.core.config import Settings
+
+
+@pytest.mark.asyncio
+async def test_application_lifespan_and_nonce_middleware(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test/acme"),
+        data_dir=tmp_path,
+    )
+    monkeypatch.setattr(
+        Settings,
+        "from_environment",
+        classmethod(lambda cls: settings),
+    )
+    main_module = importlib.import_module("tikra.main")
+    app = main_module.app
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="https://ra.example.test",
+        ) as client:
+            nonce_response = await client.get("/nonce")
+            directory_response = await client.get("/directory")
+
+        assert nonce_response.status_code == 204
+        assert nonce_response.headers["Replay-Nonce"]
+        assert nonce_response.headers["Cache-Control"] == "no-store"
+        assert directory_response.status_code == 200
+        assert directory_response.json()["newNonce"] == (
+            "https://ra.example.test/acme/nonce"
+        )
+
+    assert (tmp_path / "tikra.db").exists()

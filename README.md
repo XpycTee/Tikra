@@ -2,14 +2,13 @@
 
 Lightweight ACME Registration Authority (RA). The current app uses an in-memory test CA; RouterOS integration is planned.
 
-**Tikra** acts as an ACME-compatible validation layer (RFC 8555) in front of your MikroTik router. It handles domain validation challenges (`http-01`, `dns-01`, or trusted `whitelist` mode with EAB) from standard ACME clients (such as `certbot` or `acme.sh`) and delegates CSR signing to your internal Certificate Authority on RouterOS via REST API.
+**Tikra** provides an ACME-compatible service (RFC 8555) for clients such as `certbot` and `acme.sh`. It normally verifies `http-01` and `dns-01` challenges. Setting `TIKRA_SKIP_VALIDATION=true` skips challenge verification; this also requires EAB, while the configured domain allowlist still applies. Certificate signing currently uses an in-memory test CA; RouterOS support is planned.
 
 ## Features
 
 - **Standard ACME v2 (RFC 8555)** interface compatible with Certbot, `acme.sh`, and other standard ACME clients
-- **Dual validation modes**:
-  - `standard` — full `http-01` and `dns-01` domain validation
-  - `whitelist` — simplified auto-approval for trusted networks (enforced with EAB and domain allowlists)
+- **Challenge validation** with `http-01` and `dns-01`; challenge skipping is controlled by `TIKRA_SKIP_VALIDATION`
+- **Optional domain allowlist** that applies whether challenge validation is enabled or skipped
 - **CA provider interface** for signing CSRs (currently backed by an in-memory test CA)
 - **Environment-based configuration** for ACME endpoints, validation, EAB, DNS, and persistent data
 
@@ -56,7 +55,7 @@ TIKRA_EAB_HMAC_KEY=
 
 ### Configuration not currently wired up
 
-`TIKRA_MODE` is not read by the application; standard challenge validation is the default, and `TIKRA_SKIP_VALIDATION` controls the skip-validation behavior. The `TIKRA_MIKROTIK_URL`, `TIKRA_MIKROTIK_USER`, `TIKRA_MIKROTIK_PASSWORD`, and `TIKRA_MIKROTIK_CA_NAME` entries in `example.env` are placeholders and currently have no effect. The app uses a dummy in-memory CA provider; RouterOS integration is not yet connected.
+`TIKRA_MODE` is not read by the application. There are no separate `standard` and `whitelist` modes: challenge validation is enabled by default and is skipped only when `TIKRA_SKIP_VALIDATION=true`. Skipping validation requires EAB credentials and does not disable `TIKRA_ALLOWED_DOMAINS`. The `TIKRA_MIKROTIK_URL`, `TIKRA_MIKROTIK_USER`, `TIKRA_MIKROTIK_PASSWORD`, and `TIKRA_MIKROTIK_CA_NAME` entries in `example.env` are placeholders and currently have no effect.
 
 ## Status
 

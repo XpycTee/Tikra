@@ -62,7 +62,7 @@ def test_create_app_selects_routeros_provider(
         mikrotik_url="https://router.example.test",
         mikrotik_user="tikra",
         mikrotik_password="test-password",
-        mikrotik_ca_name="MyRootCA",
+        mikrotik_signing_ca_name="MyRootCA",
     )
     monkeypatch.setattr(
         Settings,

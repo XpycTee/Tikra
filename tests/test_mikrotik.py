@@ -118,7 +118,7 @@ def _routeros_settings(
         mikrotik_url="https://router.example.test",
         mikrotik_user="tikra",
         mikrotik_password="test-password",
-        mikrotik_ca_name="MyRootCA",
+        mikrotik_signing_ca_name="MyRootCA",
         mikrotik_tls_ca_file=tls_ca_file,
         mikrotik_tls_verify=tls_verify,
     )

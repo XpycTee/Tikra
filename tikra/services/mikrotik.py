@@ -126,7 +126,7 @@ class RouterOSCAProvider:
                     "/certificate/sign-certificate-request",
                     json_body={
                         "file-name": csr_file,
-                        "ca": self._settings.mikrotik_ca_name or "",
+                        "ca": self._settings.mikrotik_signing_ca_name or "",
                     },
                 )
                 await asyncio.sleep(3)
@@ -152,7 +152,7 @@ class RouterOSCAProvider:
                     "POST",
                     "/certificate/export-certificate",
                     json_body={
-                        "numbers": self._settings.mikrotik_ca_name or "",
+                        "numbers": self._settings.mikrotik_signing_ca_name or "",
                         "file-name": issuer_file,
                     },
                 )

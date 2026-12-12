@@ -102,7 +102,18 @@ def test_routeros_provider_requires_complete_https_configuration() -> None:
             mikrotik_url="http://router.example.test",
             mikrotik_user="tikra",
             mikrotik_password="test-password",
-            mikrotik_ca_name="MyRootCA",
+            mikrotik_signing_ca_name="MyRootCA",
+        )
+
+
+def test_routeros_provider_requires_signing_ca_name() -> None:
+    with pytest.raises(ValueError, match="TIKRA_MIKROTIK_SIGNING_CA_NAME"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            ca_provider="routeros",
+            mikrotik_url="https://router.example.test",
+            mikrotik_user="tikra",
+            mikrotik_password="test-password",
         )
 
 
@@ -113,7 +124,7 @@ def test_routeros_rest_url_normalizes_optional_rest_path() -> None:
         mikrotik_url="https://router.example.test/rest/",
         mikrotik_user="tikra",
         mikrotik_password="test-password",
-        mikrotik_ca_name="MyRootCA",
+        mikrotik_signing_ca_name="MyRootCA",
     )
 
     assert settings.mikrotik_rest_url == "https://router.example.test/rest"
@@ -127,7 +138,7 @@ def test_from_environment_reads_routeros_configuration(
         "TIKRA_MIKROTIK_URL": "https://router.example.test",
         "TIKRA_MIKROTIK_USER": "tikra",
         "TIKRA_MIKROTIK_PASSWORD": "test-password",
-        "TIKRA_MIKROTIK_CA_NAME": "MyRootCA",
+        "TIKRA_MIKROTIK_SIGNING_CA_NAME": "MyRootCA",
         "TIKRA_MIKROTIK_TLS_CA_FILE": "",
         "TIKRA_MIKROTIK_TLS_VERIFY": "false",
     }
@@ -148,6 +159,7 @@ def test_from_environment_reads_routeros_configuration(
 
     assert settings.ca_provider == "routeros"
     assert settings.mikrotik_rest_url == "https://router.example.test/rest"
+    assert settings.mikrotik_signing_ca_name == "MyRootCA"
     assert settings.mikrotik_tls_ca_file is None
     assert settings.mikrotik_tls_verify is False
 
@@ -159,7 +171,7 @@ def test_from_environment_defaults_to_routeros_provider(
         "TIKRA_MIKROTIK_URL": "https://router.example.test",
         "TIKRA_MIKROTIK_USER": "tikra",
         "TIKRA_MIKROTIK_PASSWORD": "test-password",
-        "TIKRA_MIKROTIK_CA_NAME": "MyRootCA",
+        "TIKRA_MIKROTIK_SIGNING_CA_NAME": "MyRootCA",
     }
     stub_env = SimpleNamespace(
         url=lambda name: urlparse("https://ra.example.test"),

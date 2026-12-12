@@ -34,7 +34,7 @@ class Settings:
     mikrotik_url: str | None = None
     mikrotik_user: str | None = None
     mikrotik_password: str | None = field(default=None, repr=False)
-    mikrotik_ca_name: str | None = None
+    mikrotik_signing_ca_name: str | None = None
     mikrotik_tls_ca_file: Path | None = None
     mikrotik_tls_verify: bool = True
 
@@ -77,7 +77,10 @@ class Settings:
                     ("TIKRA_MIKROTIK_URL", self.mikrotik_url),
                     ("TIKRA_MIKROTIK_USER", self.mikrotik_user),
                     ("TIKRA_MIKROTIK_PASSWORD", self.mikrotik_password),
-                    ("TIKRA_MIKROTIK_CA_NAME", self.mikrotik_ca_name),
+                    (
+                        "TIKRA_MIKROTIK_SIGNING_CA_NAME",
+                        self.mikrotik_signing_ca_name,
+                    ),
                 )
                 if not value
             ]
@@ -137,7 +140,9 @@ class Settings:
             mikrotik_url=env.str("TIKRA_MIKROTIK_URL", None),
             mikrotik_user=env.str("TIKRA_MIKROTIK_USER", None),
             mikrotik_password=env.str("TIKRA_MIKROTIK_PASSWORD", None),
-            mikrotik_ca_name=env.str("TIKRA_MIKROTIK_CA_NAME", None),
+            mikrotik_signing_ca_name=env.str(
+                "TIKRA_MIKROTIK_SIGNING_CA_NAME", None
+            ),
             mikrotik_tls_ca_file=_parse_optional_path(
                 env.str("TIKRA_MIKROTIK_TLS_CA_FILE", None)
             ),

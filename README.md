@@ -3,7 +3,10 @@
 Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It implements the core ACME v2 flow for account registration, orders, authorizations, challenge validation, CSR finalization, and certificate download.
 
 > [!WARNING]
-> Tikra currently issues certificates with an in-memory test CA. It is intended for development and testing, not as a production certificate authority.
+> Tikra signs certificates through the configured RouterOS CA by default. The
+> RouterOS host, REST credentials, and an existing signing CA must be configured.
+> The in-memory `DummyCAProvider` is available only when `TIKRA_DEBUG=true` and
+> is intended for testing, not production certificate issuance.
 
 ## Features
 
@@ -38,13 +41,17 @@ Copy the example configuration:
 cp example.env .env
 ```
 
-Set at least a public base URL and a local data directory:
+Set a public base URL and a writable data directory. RouterOS is the default
+CA provider, so configure its URL, credentials, and CA name as described below.
+For local development, set `TIKRA_DEBUG=true` to use the in-memory test CA
+instead:
 
 ```env
 TIKRA_BASE_URL=http://localhost:8000
 TIKRA_DATA_DIR=./data
 TIKRA_ALLOWED_DOMAINS=*.home.lan,test.local
 TIKRA_SKIP_VALIDATION=false
+TIKRA_DEBUG=true
 ```
 
 Start the server:
@@ -62,19 +69,19 @@ Configuration is read from environment variables and `.env` at application start
 | Variable | Default | Description |
 | --- | --- | --- |
 | `TIKRA_BASE_URL` | Required | Public scheme, host, and optional path prefix used in ACME URLs and JWS URL verification |
-| `TIKRA_DATA_DIR` | `/data` | Directory containing `tikra.db` |
+| `TIKRA_DATA_DIR` | `/data` | Writable directory containing `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty; allow all | Comma-separated DNS names or wildcard patterns |
 | `TIKRA_DNS_RESOLVERS` | Empty; system resolvers | Comma-separated IPv4 or IPv6 DNS resolver addresses |
 | `TIKRA_SKIP_VALIDATION` | `false` | Marks authorizations ready immediately and disables challenge checks |
 | `TIKRA_EAB_ENABLED` | `false` | Requires External Account Binding for new accounts |
-| `TIKRA_EAB_KID` | Unset | External Account Binding key identifier |
-| `TIKRA_EAB_HMAC_KEY` | Unset | Base64url-encoded External Account Binding HMAC key |
+| `TIKRA_EAB_KID` | Required when EAB is enabled or skip-validation is true | External Account Binding key identifier |
+| `TIKRA_EAB_HMAC_KEY` | Required when EAB is enabled or skip-validation is true | Base64url-encoded External Account Binding HMAC key |
 | `TIKRA_DEBUG` | `false` | Selects the in-memory test CA instead of RouterOS |
 | `TIKRA_CA_PROVIDER` | `routeros` | Certificate signer: `routeros` for an existing RouterOS CA; `dummy` is available only in debug mode |
-| `TIKRA_MIKROTIK_URL` | Unset | RouterOS HTTPS host URL, optionally ending in `/rest` |
-| `TIKRA_MIKROTIK_USER` | Unset | Dedicated RouterOS REST username |
-| `TIKRA_MIKROTIK_PASSWORD` | Unset | Password for the RouterOS REST user |
-| `TIKRA_MIKROTIK_CA_NAME` | Unset | Name of the CA already installed on RouterOS |
+| `TIKRA_MIKROTIK_URL` | Required with RouterOS provider (the default) | RouterOS HTTPS host URL, optionally ending in `/rest` |
+| `TIKRA_MIKROTIK_USER` | Required with RouterOS provider (the default) | Dedicated RouterOS REST username |
+| `TIKRA_MIKROTIK_PASSWORD` | Required with RouterOS provider (the default) | Password for the RouterOS REST user |
+| `TIKRA_MIKROTIK_CA_NAME` | Required with RouterOS provider (the default) | Name of the CA already installed on RouterOS |
 | `TIKRA_MIKROTIK_TLS_CA_FILE` | Unset | Optional CA certificate file used to verify RouterOS's HTTPS certificate; system trust is used when unset |
 
 Boolean values use `true` or `false`. List values are comma-separated and ignore surrounding whitespace.

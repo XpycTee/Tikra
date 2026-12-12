@@ -13,7 +13,7 @@ Key technologies:
 - X.509/CSR and certificate generation through `cryptography`
 - pytest and pytest-asyncio for tests
 
-The application currently signs certificates with an in-memory `DummyCAProvider`. RouterOS integration is planned but is not implemented. The RouterOS variables in `example.env` are placeholders and have no effect.
+The application signs certificates through `RouterOSCAProvider` by default, using an existing RouterOS CA. RouterOS URL, REST credentials, CA name, and optional TLS CA file are implemented settings. The in-memory `DummyCAProvider` is available only when `TIKRA_DEBUG=true`.
 
 ## Repository Layout
 
@@ -50,7 +50,7 @@ Start the development server with auto-reload:
 .venv/bin/uvicorn tikra.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The VS Code launch configuration provides the same command. Before changing configuration behavior, read `README.md` and `tests/test_config.py` to distinguish implemented settings from planned placeholders.
+The VS Code launch configuration provides the same command. Before changing configuration behavior, read `README.md` and `tests/test_config.py` to confirm the supported settings and their validation rules.
 
 ## Testing
 
@@ -97,7 +97,7 @@ No formatter or linter is currently configured in the repository. Do not introdu
 
 ## Architecture and Behavior
 
-- `create_app()` creates the engine, async session factory, nonce manager, exception handlers, middleware, and in-memory CA provider.
+- `create_app()` creates the engine, async session factory, nonce manager, exception handlers, middleware, and the configured CA provider. RouterOS is the default; debug mode selects the in-memory dummy provider.
 - SQLite database files are stored at `<TIKRA_DATA_DIR>/tikra.db`. Lifespan startup calls `init_db()` and disposes the engine on shutdown.
 - SQLite is configured with WAL and foreign-key enforcement.
 - Every response receives a fresh `Replay-Nonce` header and `Cache-Control: no-store` from middleware when a nonce header is absent.
@@ -123,9 +123,7 @@ There is no separate build step or configured CI workflow. Run the ASGI applicat
 - Keep `TIKRA_SKIP_VALIDATION=false` outside trusted testing unless EAB is intentional and credentials are configured.
 - Configure `TIKRA_ALLOWED_DOMAINS` for deployments that should restrict requested DNS names.
 - Validate EAB HMAC keys and JWS signatures rather than weakening ACME verification for local testing.
-- Use test keys and `DummyCAProvider` only in debug mode. RouterOS is the default CA
-  provider. Do not represent dummy certificates as production certificates.
-- The `TIKRA_MIKROTIK_*` settings are reserved placeholders and must not be treated as live authentication configuration.
+- Use test keys and `DummyCAProvider` only in debug mode. RouterOS is the default CA provider; its URL, dedicated REST credentials, and existing CA must be configured. Do not represent dummy certificates as production certificates.
 
 ## Change Guidelines
 
@@ -133,4 +131,4 @@ There is no separate build step or configured CI workflow. Run the ASGI applicat
 - For ACME endpoint changes, check the directory metadata and public base URL behavior as well as the endpoint response.
 - Run the full pytest suite after changes to shared models, middleware, configuration, dependencies, or route serialization.
 - Update `README.md` and `example.env` when adding or changing public environment variables.
-- Do not switch the `DummyCAProvider` or add RouterOS behavior unless the request explicitly covers that integration.
+- Preserve RouterOS as the default CA provider and keep `DummyCAProvider` restricted to debug mode. Change or expand CA-provider behavior only when the request explicitly covers it.

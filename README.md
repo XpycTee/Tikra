@@ -69,6 +69,13 @@ Configuration is read from environment variables and `.env` at application start
 | `TIKRA_EAB_ENABLED` | `false` | Requires External Account Binding for new accounts |
 | `TIKRA_EAB_KID` | Unset | External Account Binding key identifier |
 | `TIKRA_EAB_HMAC_KEY` | Unset | Base64url-encoded External Account Binding HMAC key |
+| `TIKRA_DEBUG` | `false` | Selects the in-memory test CA instead of RouterOS |
+| `TIKRA_CA_PROVIDER` | `routeros` | Certificate signer: `routeros` for an existing RouterOS CA; `dummy` is available only in debug mode |
+| `TIKRA_MIKROTIK_URL` | Unset | RouterOS HTTPS host URL, optionally ending in `/rest` |
+| `TIKRA_MIKROTIK_USER` | Unset | Dedicated RouterOS REST username |
+| `TIKRA_MIKROTIK_PASSWORD` | Unset | Password for the RouterOS REST user |
+| `TIKRA_MIKROTIK_CA_NAME` | Unset | Name of the CA already installed on RouterOS |
+| `TIKRA_MIKROTIK_TLS_CA_FILE` | Unset | Optional CA certificate file used to verify RouterOS's HTTPS certificate; system trust is used when unset |
 
 Boolean values use `true` or `false`. List values are comma-separated and ignore surrounding whitespace.
 
@@ -76,6 +83,27 @@ Boolean values use `true` or `false`. List values are comma-separated and ignore
 > `TIKRA_SKIP_VALIDATION=true` automatically requires EAB and domain allowlisting remains active. Treat skip-validation mode as trusted testing only.
 
 Keep `.env` out of source control. It is ignored by Git and may contain EAB secrets.
+
+### RouterOS CA provider
+
+RouterOS is the default CA provider. Provide the RouterOS URL, REST credentials,
+and the name of an existing CA. Tikra continues to run the ACME flow and sends
+the validated CSR to RouterOS for signing. The RouterOS CA is not created or
+managed by Tikra.
+
+For local development, set `TIKRA_DEBUG=true` to select the in-memory
+`DummyCAProvider`; this overrides `TIKRA_CA_PROVIDER`. Selecting
+`TIKRA_CA_PROVIDER=dummy` without debug mode is rejected at startup.
+
+The RouterOS REST API must be reachable over HTTPS. Certificate verification is
+always enabled: use a certificate trusted by the system or set
+`TIKRA_MIKROTIK_TLS_CA_FILE` to the CA certificate that issued the RouterOS
+HTTPS certificate. Do not expose the REST service to untrusted networks. Use a
+dedicated RouterOS user with only the required `api`, `rest-api`, `write`,
+`sensitive`, `ftp`, and `test` policies, and restrict access to the Tikra host.
+RouterOS limits `/file` text contents to under 60 KiB and `/file/read` responses
+to 32 KiB per request. RouterOS retains issued certificates in its certificate
+store; Tikra removes the temporary CSR and exported files.
 
 ## ACME flow
 
@@ -163,7 +191,6 @@ Tests use `tmp_path` or in-memory/temporary databases. Avoid running test fixtur
 
 ## Current limitations
 
-- Certificate signing uses `DummyCAProvider`, an in-memory test CA.
-- RouterOS settings in `example.env` are placeholders; RouterOS integration is not implemented.
+- RouterOS signing is the default and requires an existing CA and a configured REST user. `DummyCAProvider` is restricted to debug mode.
 - `Dockerfile` and `docker-compose.yml` are currently empty.
 - `TIKRA_MODE` is not implemented. Validation is controlled by `TIKRA_SKIP_VALIDATION`.

@@ -1,10 +1,21 @@
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx2
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtensionOID, NameOID
 
-from tikra.services.mikrotik import DummyCAProvider
+from tikra.core.config import Settings
+from tikra.services.mikrotik import (
+    DummyCAProvider,
+    RouterOSCAError,
+    RouterOSCAProvider,
+)
 
 
 def _make_csr(domain: str, *, include_san: bool) -> bytes:
@@ -54,3 +65,202 @@ async def test_dummy_ca_signs_csr_without_san() -> None:
 
     with pytest.raises(x509.ExtensionNotFound):
         leaf.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
+
+
+def _make_routeros_ca() -> tuple[ec.EllipticCurvePrivateKey, x509.Certificate]:
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "MyRootCA")])
+    now = datetime.now(timezone.utc)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=365))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .sign(key, hashes.SHA256())
+    )
+    return key, certificate
+
+
+def _issue_leaf(
+    csr: x509.CertificateSigningRequest,
+    ca_key: ec.EllipticCurvePrivateKey,
+    ca_certificate: x509.Certificate,
+    *,
+    subject: x509.Name | None = None,
+) -> x509.Certificate:
+    now = datetime.now(timezone.utc)
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(subject or csr.subject)
+        .issuer_name(ca_certificate.subject)
+        .public_key(csr.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=90))
+    )
+    for extension in csr.extensions:
+        builder = builder.add_extension(extension.value, extension.critical)
+    return builder.sign(ca_key, hashes.SHA256())
+
+
+def _routeros_settings(
+    *,
+    tls_ca_file: Path | None = None,
+) -> Settings:
+    return Settings(
+        base_url=urlparse("https://ra.example.test"),
+        ca_provider="routeros",
+        mikrotik_url="https://router.example.test",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_ca_name="MyRootCA",
+        mikrotik_tls_ca_file=tls_ca_file,
+    )
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_signs_and_returns_certificate_chain(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    csr_der = _make_csr("www.example.test", include_san=True)
+    ca_key, ca_certificate = _make_routeros_ca()
+    files: dict[str, str] = {}
+    issued_certificates: dict[str, str] = {}
+    verify_values: list[bool | str] = []
+    router_ca_file = tmp_path / "router-ca.pem"
+    router_ca_file.write_bytes(ca_certificate.public_bytes(serialization.Encoding.PEM))
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        payload = json.loads(request.content or b"{}")
+        assert request.headers["authorization"].startswith("Basic ")
+        if request.method == "GET" and request.url.path == "/rest/certificate":
+            records = [{".id": "*old"}]
+            if issued_certificates:
+                records.extend(
+                    [{".id": "*a-wrong"}, {".id": "*z-target"}]
+                )
+            return httpx2.Response(200, json=records)
+        if request.method == "PUT" and request.url.path == "/rest/file":
+            files[payload["name"]] = payload["contents"]
+            return httpx2.Response(201, json={"name": payload["name"]})
+        if request.method == "POST" and request.url.path.endswith(
+            "/certificate/sign-certificate-request"
+        ):
+            csr = x509.load_pem_x509_csr(files[payload["file-name"]].encode("ascii"))
+            target_leaf = _issue_leaf(csr, ca_key, ca_certificate)
+            wrong_subject = x509.Name(
+                [x509.NameAttribute(NameOID.COMMON_NAME, "other.example.test")]
+            )
+            wrong_leaf = _issue_leaf(
+                csr,
+                ca_key,
+                ca_certificate,
+                subject=wrong_subject,
+            )
+            issued_certificates["*a-wrong"] = wrong_leaf.public_bytes(
+                serialization.Encoding.PEM
+            ).decode("ascii")
+            issued_certificates["*z-target"] = target_leaf.public_bytes(
+                serialization.Encoding.PEM
+            ).decode("ascii")
+            return httpx2.Response(200, json=[])
+        if request.method == "POST" and request.url.path.endswith(
+            "/certificate/export-certificate"
+        ):
+            if payload["numbers"] == "MyRootCA":
+                contents = ca_certificate.public_bytes(
+                    serialization.Encoding.PEM
+                ).decode("ascii") + (" " * 40_000)
+            else:
+                assert payload["numbers"] in {"*a-wrong", "*z-target"}
+                contents = issued_certificates[payload["numbers"]]
+            files[f"{payload['file-name']}.crt"] = contents
+            return httpx2.Response(200, json=[])
+        if request.method == "POST" and request.url.path == "/rest/file/read":
+            filename = payload["file"]
+            contents = files[filename]
+            offset = int(payload["offset"])
+            chunk_size = int(payload["chunk-size"])
+            chunk = contents.encode("ascii")[offset : offset + chunk_size]
+            return httpx2.Response(
+                200,
+                json=[{"data": chunk.decode("ascii")}],
+            )
+        if request.method == "DELETE":
+            filename = request.url.path.rsplit("/", 1)[-1]
+            files.pop(filename, None)
+            return httpx2.Response(204)
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+
+    def client_factory(**kwargs):
+        verify_values.append(kwargs["verify"])
+        return original_client(transport=transport, **kwargs)
+
+    monkeypatch.setattr("tikra.services.mikrotik.httpx2.AsyncClient", client_factory)
+    provider = RouterOSCAProvider(_routeros_settings(tls_ca_file=router_ca_file))
+
+    chain = await provider.sign_csr(csr_der)
+
+    chain_certificates = [
+        x509.load_pem_x509_certificate(block + b"-----END CERTIFICATE-----")
+        for block in chain.encode("ascii").split(b"-----END CERTIFICATE-----")
+        if b"-----BEGIN CERTIFICATE-----" in block
+    ]
+    assert len(chain_certificates) == 2
+    assert chain_certificates[0].issuer == chain_certificates[1].subject
+    assert not files
+    assert verify_values == [str(router_ca_file), str(router_ca_file)]
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_surfaces_signing_errors_and_cleans_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    files: dict[str, str] = {}
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET":
+            return httpx2.Response(200, json=[])
+        if request.method == "PUT":
+            payload = json.loads(request.content)
+            files[payload["name"]] = payload["contents"]
+            return httpx2.Response(201, json={})
+        if request.method == "POST":
+            return httpx2.Response(
+                400,
+                json={"error": 400, "message": "signing failed"},
+            )
+        if request.method == "DELETE":
+            files.pop(request.url.path.rsplit("/", 1)[-1], None)
+            return httpx2.Response(204)
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "tikra.services.mikrotik.httpx2.AsyncClient",
+        lambda **kwargs: original_client(transport=transport, **kwargs),
+    )
+    provider = RouterOSCAProvider(_routeros_settings())
+
+    with pytest.raises(RouterOSCAError, match="signing failed"):
+        await provider.sign_csr(_make_csr("www.example.test", include_san=True))
+
+    assert not files
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_rejects_oversized_csr() -> None:
+    provider = RouterOSCAProvider(_routeros_settings())
+    provider._MAX_CSR_FILE_SIZE = 1
+
+    with pytest.raises(RouterOSCAError, match="exceeds RouterOS"):
+        await provider.sign_csr(_make_csr("www.example.test", include_san=True))

@@ -1,7 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import ipaddress
 from pathlib import Path
-from urllib.parse import ParseResult, urlunparse
+from urllib.parse import ParseResult, urlparse, urlunparse
 
 from environs import Env
 
@@ -13,10 +13,16 @@ def _parse_clean_list(raw_items: list[str]) -> tuple[str, ...]:
     return tuple(item.strip() for item in raw_items if item.strip())
 
 
+def _parse_optional_path(raw_path: str | None) -> Path | None:
+    if raw_path is None or not raw_path.strip():
+        return None
+    return Path(raw_path)
+
+
 @dataclass(frozen=True)
 class Settings:
     base_url: ParseResult
-    skip_validation: bool = False 
+    skip_validation: bool = False
     eab_required: bool = False
     eab_kid: str | None = None
     eab_hmac_key: str | None = None
@@ -24,6 +30,12 @@ class Settings:
     allowed_domains: tuple[str, ...] = ()
     dns_resolvers: tuple[str, ...] = ()
     debug: bool = False
+    ca_provider: str | None = None
+    mikrotik_url: str | None = None
+    mikrotik_user: str | None = None
+    mikrotik_password: str | None = field(default=None, repr=False)
+    mikrotik_ca_name: str | None = None
+    mikrotik_tls_ca_file: Path | None = None
 
     def __post_init__(self) -> None:
         # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set
@@ -36,6 +48,13 @@ class Settings:
                 "TIKRA_EAB_KID and TIKRA_EAB_HMAC_KEY must be set when EAB or skip_validation is enabled."
             )
 
+        if self.ca_provider is None:
+            object.__setattr__(
+                self,
+                "ca_provider",
+                "dummy" if self.debug else "routeros",
+            )
+
         for resolver_ip in self.dns_resolvers:
             try:
                 ipaddress.ip_address(resolver_ip)
@@ -44,8 +63,65 @@ class Settings:
                     f"Invalid IP address in TIKRA_DNS_RESOLVERS: '{resolver_ip}'"
                 ) from exc
 
+        if self.ca_provider not in {"dummy", "routeros"}:
+            raise ValueError("TIKRA_CA_PROVIDER must be 'dummy' or 'routeros'.")
+
+        if self.ca_provider == "dummy" and not self.debug:
+            raise ValueError("DummyCAProvider is only available when TIKRA_DEBUG=true.")
+
+        if self.ca_provider == "routeros":
+            missing = [
+                name
+                for name, value in (
+                    ("TIKRA_MIKROTIK_URL", self.mikrotik_url),
+                    ("TIKRA_MIKROTIK_USER", self.mikrotik_user),
+                    ("TIKRA_MIKROTIK_PASSWORD", self.mikrotik_password),
+                    ("TIKRA_MIKROTIK_CA_NAME", self.mikrotik_ca_name),
+                )
+                if not value
+            ]
+            if missing:
+                raise ValueError(
+                    "RouterOS CA provider requires " + ", ".join(missing) + "."
+                )
+
+            parsed_url = urlparse(self.mikrotik_url or "")
+            try:
+                parsed_url.port
+            except ValueError:
+                valid_port = False
+            else:
+                valid_port = True
+            if not (
+                parsed_url.scheme == "https"
+                and parsed_url.hostname
+                and valid_port
+                and parsed_url.username is None
+                and parsed_url.password is None
+                and not parsed_url.query
+                and not parsed_url.fragment
+                and parsed_url.path in {"", "/", "/rest", "/rest/"}
+            ):
+                raise ValueError(
+                    "TIKRA_MIKROTIK_URL must be an HTTPS RouterOS host URL "
+                    "with an optional /rest path and no credentials, query, or fragment."
+                )
+
+            if (
+                self.mikrotik_tls_ca_file is not None
+                and not self.mikrotik_tls_ca_file.is_file()
+            ):
+                raise ValueError(
+                    "TIKRA_MIKROTIK_TLS_CA_FILE must point to an existing CA certificate file."
+                )
+
     @classmethod
     def from_environment(cls) -> "Settings":
+        debug = env.bool("TIKRA_DEBUG", False)
+        configured_ca_provider = env.str("TIKRA_CA_PROVIDER", "routeros")
+        if configured_ca_provider not in {"dummy", "routeros"}:
+            raise ValueError("TIKRA_CA_PROVIDER must be 'dummy' or 'routeros'.")
+
         return cls(
             base_url=env.url("TIKRA_BASE_URL"),
             skip_validation=env.bool("TIKRA_SKIP_VALIDATION", False),
@@ -55,6 +131,15 @@ class Settings:
             data_dir=env.path("TIKRA_DATA_DIR", Path("/data")),
             allowed_domains=_parse_clean_list(env.list("TIKRA_ALLOWED_DOMAINS", [])),
             dns_resolvers=_parse_clean_list(env.list("TIKRA_DNS_RESOLVERS", [])),
+            debug=debug,
+            ca_provider="dummy" if debug else configured_ca_provider,
+            mikrotik_url=env.str("TIKRA_MIKROTIK_URL", None),
+            mikrotik_user=env.str("TIKRA_MIKROTIK_USER", None),
+            mikrotik_password=env.str("TIKRA_MIKROTIK_PASSWORD", None),
+            mikrotik_ca_name=env.str("TIKRA_MIKROTIK_CA_NAME", None),
+            mikrotik_tls_ca_file=_parse_optional_path(
+                env.str("TIKRA_MIKROTIK_TLS_CA_FILE", None)
+            ),
         )
 
     @property
@@ -73,3 +158,12 @@ class Settings:
             fragment="",
         )
         return urlunparse(updated)
+
+    @property
+    def mikrotik_rest_url(self) -> str:
+        if not self.mikrotik_url:
+            raise ValueError("TIKRA_MIKROTIK_URL is not configured.")
+        base_url = self.mikrotik_url.rstrip("/")
+        if base_url.endswith("/rest"):
+            return base_url
+        return f"{base_url}/rest"

@@ -123,7 +123,8 @@ There is no separate build step or configured CI workflow. Run the ASGI applicat
 - Keep `TIKRA_SKIP_VALIDATION=false` outside trusted testing unless EAB is intentional and credentials are configured.
 - Configure `TIKRA_ALLOWED_DOMAINS` for deployments that should restrict requested DNS names.
 - Validate EAB HMAC keys and JWS signatures rather than weakening ACME verification for local testing.
-- Use test keys and the dummy CA by default. Do not represent `DummyCAProvider` certificates as production certificates.
+- Use test keys and `DummyCAProvider` only in debug mode. RouterOS is the default CA
+  provider. Do not represent dummy certificates as production certificates.
 - The `TIKRA_MIKROTIK_*` settings are reserved placeholders and must not be treated as live authentication configuration.
 
 ## Change Guidelines

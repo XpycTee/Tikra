@@ -6,6 +6,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from tikra.core.config import Settings
+from tikra.services.mikrotik import DummyCAProvider, RouterOSCAProvider
 
 
 @pytest.mark.asyncio
@@ -16,6 +17,7 @@ async def test_application_lifespan_and_nonce_middleware(
     settings = Settings(
         base_url=urlparse("https://ra.example.test/acme"),
         data_dir=tmp_path,
+        debug=True,
     )
     monkeypatch.setattr(
         Settings,
@@ -24,6 +26,8 @@ async def test_application_lifespan_and_nonce_middleware(
     )
     main_module = importlib.import_module("tikra.main")
     app = main_module.app
+
+    assert isinstance(app.state.ca_provider, DummyCAProvider)
 
     async with app.router.lifespan_context(app):
         async with AsyncClient(
@@ -45,3 +49,28 @@ async def test_application_lifespan_and_nonce_middleware(
         )
 
     assert (tmp_path / "tikra.db").exists()
+
+
+def test_create_app_selects_routeros_provider(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        data_dir=tmp_path,
+        ca_provider="routeros",
+        mikrotik_url="https://router.example.test",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_ca_name="MyRootCA",
+    )
+    monkeypatch.setattr(
+        Settings,
+        "from_environment",
+        classmethod(lambda cls: settings),
+    )
+    main_module = importlib.import_module("tikra.main")
+
+    app = main_module.create_app()
+
+    assert isinstance(app.state.ca_provider, RouterOSCAProvider)

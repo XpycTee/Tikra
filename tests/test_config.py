@@ -12,6 +12,7 @@ def test_skip_validation_requires_eab_keys() -> None:
         Settings(
             base_url=urlparse("https://ra.example.test"),
             skip_validation=True,
+            debug=True,
         )
 
 
@@ -19,6 +20,7 @@ def test_skip_validation_forces_eab_when_keys_are_present() -> None:
     settings = Settings(
         base_url=urlparse("https://ra.example.test"),
         skip_validation=True,
+        debug=True,
         eab_kid="test-kid",
         eab_hmac_key="test-key",
     )
@@ -41,6 +43,7 @@ def test_settings_reject_invalid_dns_resolver(
         Settings(
             base_url=urlparse("https://ra.example.test"),
             dns_resolvers=(resolver,),
+            debug=True,
         )
 
 
@@ -48,6 +51,7 @@ def test_settings_accept_ipv4_and_ipv6_dns_resolvers() -> None:
     settings = Settings(
         base_url=urlparse("https://ra.example.test"),
         dns_resolvers=("192.0.2.53", "2001:db8::53"),
+        debug=True,
     )
 
     assert settings.dns_resolvers == ("192.0.2.53", "2001:db8::53")
@@ -55,22 +59,25 @@ def test_settings_accept_ipv4_and_ipv6_dns_resolvers() -> None:
 
 def test_build_url_preserves_base_and_removes_query_and_fragment() -> None:
     base_url = urlparse("https://ra.example.test/acme/?old=1#fragment")
-    settings = Settings(base_url=base_url)
+    settings = Settings(base_url=base_url, debug=True)
 
     assert settings.build_url("nonce") == "https://ra.example.test/acme/nonce"
     assert settings.base_url == base_url
 
 
 def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.MonkeyPatch) -> None:
+    env_values = {
+        "TIKRA_ALLOWED_DOMAINS": [" *.example.test ", "", "www.example.test "],
+        "TIKRA_DNS_RESOLVERS": [" 192.0.2.53 ", ""],
+    }
     stub_env = SimpleNamespace(
         url=lambda name: urlparse("https://ra.example.test"),
-        bool=lambda name, default: False,
-        str=lambda name, default=None: default,
-        path=lambda name, default: Path("/tmp/tikra-test-data"),
-        list=lambda name, default: {
-            "TIKRA_ALLOWED_DOMAINS": [" *.example.test ", "", "www.example.test "],
-            "TIKRA_DNS_RESOLVERS": [" 192.0.2.53 ", ""],
-        }[name],
+        bool=lambda name, default: name == "TIKRA_DEBUG",
+        str=lambda name, default=None: env_values.get(name, default),
+        path=lambda name, default: Path("/tmp/tikra-test-data")
+        if name == "TIKRA_DATA_DIR"
+        else default,
+        list=lambda name, default: env_values.get(name, default),
     )
     monkeypatch.setattr("tikra.core.config.env", stub_env)
 
@@ -79,3 +86,112 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
     assert settings.allowed_domains == ("*.example.test", "www.example.test")
     assert settings.dns_resolvers == ("192.0.2.53",)
     assert settings.data_dir == Path("/tmp/tikra-test-data")
+
+
+def test_routeros_provider_requires_complete_https_configuration() -> None:
+    with pytest.raises(ValueError, match="TIKRA_MIKROTIK_URL"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            ca_provider="routeros",
+        )
+
+    with pytest.raises(ValueError, match="HTTPS RouterOS host URL"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            ca_provider="routeros",
+            mikrotik_url="http://router.example.test",
+            mikrotik_user="tikra",
+            mikrotik_password="test-password",
+            mikrotik_ca_name="MyRootCA",
+        )
+
+
+def test_routeros_rest_url_normalizes_optional_rest_path() -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        ca_provider="routeros",
+        mikrotik_url="https://router.example.test/rest/",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_ca_name="MyRootCA",
+    )
+
+    assert settings.mikrotik_rest_url == "https://router.example.test/rest"
+
+
+def test_from_environment_reads_routeros_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_values = {
+        "TIKRA_CA_PROVIDER": "routeros",
+        "TIKRA_MIKROTIK_URL": "https://router.example.test",
+        "TIKRA_MIKROTIK_USER": "tikra",
+        "TIKRA_MIKROTIK_PASSWORD": "test-password",
+        "TIKRA_MIKROTIK_CA_NAME": "MyRootCA",
+        "TIKRA_MIKROTIK_TLS_CA_FILE": "",
+    }
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse("https://ra.example.test"),
+        bool=lambda name, default: default,
+        str=lambda name, default=None: env_values.get(name, default),
+        path=lambda name, default: default,
+        list=lambda name, default: default,
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+    settings = Settings.from_environment()
+
+    assert settings.ca_provider == "routeros"
+    assert settings.mikrotik_rest_url == "https://router.example.test/rest"
+    assert settings.mikrotik_tls_ca_file is None
+
+
+def test_from_environment_defaults_to_routeros_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_values = {
+        "TIKRA_MIKROTIK_URL": "https://router.example.test",
+        "TIKRA_MIKROTIK_USER": "tikra",
+        "TIKRA_MIKROTIK_PASSWORD": "test-password",
+        "TIKRA_MIKROTIK_CA_NAME": "MyRootCA",
+    }
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse("https://ra.example.test"),
+        bool=lambda name, default: default,
+        str=lambda name, default=None: env_values.get(name, default),
+        path=lambda name, default: default,
+        list=lambda name, default: default,
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+    settings = Settings.from_environment()
+
+    assert settings.ca_provider == "routeros"
+
+
+def test_debug_mode_selects_dummy_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse("https://ra.example.test"),
+        bool=lambda name, default: name == "TIKRA_DEBUG",
+        str=lambda name, default=None: (
+            "routeros" if name == "TIKRA_CA_PROVIDER" else default
+        ),
+        path=lambda name, default: default,
+        list=lambda name, default: default,
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+    settings = Settings.from_environment()
+
+    assert settings.debug is True
+    assert settings.ca_provider == "dummy"
+
+
+def test_dummy_provider_requires_debug_mode() -> None:
+    with pytest.raises(ValueError, match="TIKRA_DEBUG=true"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            ca_provider="dummy",
+        )

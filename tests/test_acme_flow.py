@@ -33,6 +33,7 @@ async def acme_client(tmp_path: Path) -> tuple[AsyncClient, FastAPI]:
         base_url=urlparse("https://ra.example.test"),
         data_dir=tmp_path,
         allowed_domains=("*.example.test",),
+        debug=True,
     )
     engine = create_db_engine(tmp_path / "tikra.db")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -120,6 +121,7 @@ def _enable_eab(app: FastAPI, *, skip_validation: bool = False) -> bytes:
         eab_kid="test-account-key",
         eab_hmac_key=_b64url(hmac_key),
         skip_validation=skip_validation,
+        debug=True,
     )
     return hmac_key
 

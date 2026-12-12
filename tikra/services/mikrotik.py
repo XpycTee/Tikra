@@ -1,10 +1,21 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
+import re
 from typing import Protocol
+from uuid import uuid4
 
+import httpx2
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtensionOID, NameOID
+
+from tikra.core.config import Settings
+
+
+class RouterOSCAError(RuntimeError):
+    """A RouterOS REST request or certificate operation failed."""
+
 
 class CAProvider(Protocol):
     async def sign_csr(self, csr_der: bytes) -> str:
@@ -55,3 +66,395 @@ class DummyCAProvider:
         leaf_pem = leaf_cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
         ca_pem = self._ca_cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
         return f"{leaf_pem}{ca_pem}"
+
+
+class RouterOSCAProvider:
+    """Signs ACME CSRs with an existing RouterOS CA through the REST API."""
+
+    _MAX_CSR_FILE_SIZE = 61_438
+    _FILE_READ_CHUNK_SIZE = 32_768
+    _MAX_CERTIFICATE_FILE_SIZE = 1_048_576
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    async def sign_csr(self, csr_der: bytes) -> str:
+        try:
+            csr = x509.load_der_x509_csr(csr_der)
+        except ValueError as exc:
+            raise RouterOSCAError("The CSR could not be decoded.") from exc
+
+        csr_pem = csr.public_bytes(serialization.Encoding.PEM)
+        if len(csr_pem) > self._MAX_CSR_FILE_SIZE:
+            raise RouterOSCAError(
+                "The PEM-encoded CSR exceeds RouterOS's 61,438-byte file limit."
+            )
+
+        request_id = uuid4().hex
+        csr_file = f"tikra-{request_id}.csr"
+        temporary_files = [csr_file]
+
+        verify: bool | str = (
+            str(self._settings.mikrotik_tls_ca_file)
+            if self._settings.mikrotik_tls_ca_file is not None
+            else True
+        )
+        try:
+            async with httpx2.AsyncClient(
+                auth=(
+                    self._settings.mikrotik_user or "",
+                    self._settings.mikrotik_password or "",
+                ),
+                verify=verify,
+                timeout=50.0,
+            ) as client:
+                existing_certificate_ids = await self._list_certificate_ids(client)
+                await self._request(
+                    client,
+                    "PUT",
+                    "/file",
+                    json_body={
+                        "name": csr_file,
+                        "contents": csr_pem.decode("ascii"),
+                    },
+                )
+                await self._request(
+                    client,
+                    "POST",
+                    "/certificate/sign-certificate-request",
+                    json_body={
+                        "file-name": csr_file,
+                        "ca": self._settings.mikrotik_ca_name or "",
+                    },
+                )
+                await asyncio.sleep(3)
+                new_certificate_ids = (
+                    await self._list_certificate_ids(client)
+                ) - existing_certificate_ids
+                if not new_certificate_ids:
+                    raise RouterOSCAError(
+                        "RouterOS did not expose the newly signed certificate."
+                    )
+
+                leaf_pem = await self._export_matching_certificate(
+                    client,
+                    csr,
+                    sorted(new_certificate_ids),
+                    request_id,
+                    temporary_files,
+                )
+                issuer_file = f"tikra-{request_id}-issuer"
+                temporary_files.append(f"{issuer_file}.crt")
+                await self._request(
+                    client,
+                    "POST",
+                    "/certificate/export-certificate",
+                    json_body={
+                        "numbers": self._settings.mikrotik_ca_name or "",
+                        "file-name": issuer_file,
+                    },
+                )
+                issuer_pem = await self._read_file(client, f"{issuer_file}.crt")
+                chain = self._validate_and_combine_chain(csr, leaf_pem, issuer_pem)
+        except RouterOSCAError as exc:
+            cleanup_errors = await self._cleanup_files(tuple(temporary_files))
+            if cleanup_errors:
+                raise RouterOSCAError(
+                    f"{exc} Temporary-file cleanup also failed: "
+                    f"{'; '.join(cleanup_errors)}"
+                ) from exc
+            raise
+
+        cleanup_errors = await self._cleanup_files(tuple(temporary_files))
+        if cleanup_errors:
+            raise RouterOSCAError(
+                "Certificate was signed, but temporary-file cleanup failed: "
+                + "; ".join(cleanup_errors)
+            )
+        return chain
+
+    async def _request(
+        self,
+        client: httpx2.AsyncClient,
+        method: str,
+        path: str,
+        *,
+        json_body: dict[str, str] | None = None,
+        params: dict[str, str] | None = None,
+    ) -> httpx2.Response:
+        url = f"{self._settings.mikrotik_rest_url}{path}"
+        try:
+            response = await client.request(
+                method,
+                url,
+                params=params,
+                json=json_body,
+            )
+        except httpx2.RequestError as exc:
+            raise RouterOSCAError(
+                f"RouterOS REST request to {path} failed: {exc}"
+            ) from exc
+
+        if method == "DELETE" and response.status_code == 404:
+            return response
+        if response.is_error:
+            detail = response.text[:512].strip()
+            suffix = f": {detail}" if detail else ""
+            raise RouterOSCAError(
+                f"RouterOS REST request to {path} returned "
+                f"HTTP {response.status_code}{suffix}"
+            )
+        return response
+
+    async def _list_certificate_ids(
+        self,
+        client: httpx2.AsyncClient,
+    ) -> set[str]:
+        response = await self._request(
+            client,
+            "GET",
+            "/certificate",
+            params={".proplist": ".id"},
+        )
+        try:
+            records = response.json()
+        except ValueError as exc:
+            raise RouterOSCAError(
+                "RouterOS returned an invalid certificate-list response."
+            ) from exc
+        if not isinstance(records, list) or any(
+            not isinstance(record, dict) or ".id" not in record
+            for record in records
+        ):
+            raise RouterOSCAError(
+                "RouterOS returned an invalid certificate-list response."
+            )
+        return {str(record[".id"]) for record in records}
+
+    async def _export_matching_certificate(
+        self,
+        client: httpx2.AsyncClient,
+        csr: x509.CertificateSigningRequest,
+        certificate_ids: list[str],
+        request_id: str,
+        temporary_files: list[str],
+    ) -> bytes:
+        errors: list[str] = []
+        for index, certificate_id in enumerate(certificate_ids):
+            output_file = f"tikra-{request_id}-leaf-{index}"
+            temporary_files.append(f"{output_file}.crt")
+            try:
+                await self._request(
+                    client,
+                    "POST",
+                    "/certificate/export-certificate",
+                    json_body={
+                        "numbers": certificate_id,
+                        "file-name": output_file,
+                    },
+                )
+                certificate_pem = await self._read_file(
+                    client,
+                    f"{output_file}.crt",
+                )
+            except RouterOSCAError as exc:
+                errors.append(f"{certificate_id}: {exc}")
+                continue
+            if self._certificate_matches_csr(csr, certificate_pem):
+                return certificate_pem
+            errors.append(f"{certificate_id}: public key does not match the CSR")
+        detail = f" Details: {'; '.join(errors)}" if errors else ""
+        raise RouterOSCAError(
+            "RouterOS did not return a newly signed certificate matching the CSR."
+            + detail
+        )
+
+    async def _read_file(
+        self,
+        client: httpx2.AsyncClient,
+        filename: str,
+    ) -> bytes:
+        contents = bytearray()
+        offset = 0
+        while True:
+            response = await self._request(
+                client,
+                "POST",
+                "/file/read",
+                json_body={
+                    "file": filename,
+                    "offset": str(offset),
+                    "chunk-size": str(self._FILE_READ_CHUNK_SIZE),
+                },
+            )
+            try:
+                result = response.json()
+                chunk = result[0]["data"]
+            except (IndexError, KeyError, TypeError, ValueError) as exc:
+                raise RouterOSCAError(
+                    f"RouterOS returned an invalid file-read response for {filename}."
+                ) from exc
+            if not isinstance(chunk, str):
+                raise RouterOSCAError(
+                    f"RouterOS returned non-text file data for {filename}."
+                )
+            if not chunk:
+                break
+
+            try:
+                chunk_bytes = chunk.encode("ascii", errors="strict")
+            except UnicodeEncodeError as exc:
+                raise RouterOSCAError(
+                    f"RouterOS returned non-ASCII file data for {filename}."
+                ) from exc
+            contents.extend(chunk_bytes)
+            offset += len(chunk_bytes)
+            if offset > self._MAX_CERTIFICATE_FILE_SIZE:
+                raise RouterOSCAError(
+                    f"RouterOS file {filename} exceeds the supported "
+                    f"{self._MAX_CERTIFICATE_FILE_SIZE}-byte limit."
+                )
+        return bytes(contents)
+
+    async def _cleanup_files(
+        self,
+        filenames: tuple[str, ...],
+    ) -> list[str]:
+        errors: list[str] = []
+        verify: bool | str = (
+            str(self._settings.mikrotik_tls_ca_file)
+            if self._settings.mikrotik_tls_ca_file is not None
+            else True
+        )
+        async with httpx2.AsyncClient(
+            auth=(
+                self._settings.mikrotik_user or "",
+                self._settings.mikrotik_password or "",
+            ),
+            verify=verify,
+            timeout=50.0,
+        ) as client:
+            for filename in filenames:
+                try:
+                    await self._request(
+                        client,
+                        "DELETE",
+                        f"/file/{filename}",
+                    )
+                except RouterOSCAError as exc:
+                    errors.append(f"{filename}: {exc}")
+        return errors
+
+    @staticmethod
+    def _certificate_matches_csr(
+        csr: x509.CertificateSigningRequest,
+        certificate_pem: bytes,
+    ) -> bool:
+        cert_pattern = re.compile(
+            rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+            re.DOTALL,
+        )
+        matches = cert_pattern.findall(certificate_pem)
+        if not matches:
+            return False
+        try:
+            certificate = x509.load_pem_x509_certificate(matches[0])
+        except ValueError:
+            return False
+        if certificate.subject != csr.subject:
+            return False
+        try:
+            csr_san = csr.extensions.get_extension_for_oid(
+                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
+            ).value
+        except x509.ExtensionNotFound:
+            csr_san = None
+        try:
+            certificate_san = certificate.extensions.get_extension_for_oid(
+                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
+            ).value
+        except x509.ExtensionNotFound:
+            certificate_san = None
+        if certificate_san != csr_san:
+            return False
+        csr_public_key = csr.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        certificate_public_key = certificate.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        return certificate_public_key == csr_public_key
+
+    @staticmethod
+    def _validate_and_combine_chain(
+        csr: x509.CertificateSigningRequest,
+        leaf_pem: bytes,
+        issuer_pem: bytes,
+    ) -> str:
+        cert_pattern = re.compile(
+            rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+            re.DOTALL,
+        )
+        leaf_matches = cert_pattern.findall(leaf_pem)
+        issuer_matches = cert_pattern.findall(issuer_pem)
+        if len(leaf_matches) != 1 or len(issuer_matches) != 1:
+            raise RouterOSCAError(
+                "RouterOS did not return exactly one PEM certificate for the "
+                "issued certificate and configured CA."
+            )
+
+        try:
+            leaf = x509.load_pem_x509_certificate(leaf_matches[0])
+            issuer = x509.load_pem_x509_certificate(issuer_matches[0])
+        except ValueError as exc:
+            raise RouterOSCAError(
+                "RouterOS returned invalid PEM certificate data."
+            ) from exc
+
+        csr_public_key = csr.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        leaf_public_key = leaf.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        if leaf_public_key != csr_public_key:
+            raise RouterOSCAError(
+                "RouterOS returned a certificate for a different public key."
+            )
+        if leaf.subject != csr.subject:
+            raise RouterOSCAError(
+                "RouterOS returned a certificate with a different subject."
+            )
+        try:
+            csr_san = csr.extensions.get_extension_for_oid(
+                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
+            ).value
+        except x509.ExtensionNotFound:
+            csr_san = None
+        try:
+            leaf_san = leaf.extensions.get_extension_for_oid(
+                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
+            ).value
+        except x509.ExtensionNotFound:
+            leaf_san = None
+        if leaf_san != csr_san:
+            raise RouterOSCAError(
+                "RouterOS returned a certificate with subject alternative names "
+                "that differ from the CSR."
+            )
+        if leaf.issuer != issuer.subject:
+            raise RouterOSCAError(
+                "RouterOS returned a certificate chain that does not match "
+                "the configured CA."
+            )
+
+        return (
+            leaf_matches[0].decode("ascii")
+            + "\n"
+            + issuer_matches[0].decode("ascii")
+            + "\n"
+        )

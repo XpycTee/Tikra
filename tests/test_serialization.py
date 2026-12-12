@@ -11,7 +11,10 @@ from tikra.db.models import Authorization, Challenge, Order
 
 
 def _settings() -> Settings:
-    return Settings(base_url=urlparse("https://ra.example.test/acme"))
+    return Settings(
+        base_url=urlparse("https://ra.example.test/acme"),
+        debug=True,
+    )
 
 
 def test_serialize_challenge_omits_validation_time_until_validated() -> None:

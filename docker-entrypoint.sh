@@ -19,4 +19,7 @@ except OSError as exc:
     ) from exc
 PY
 
-exec uvicorn tikra.main:app "$@"
+exec uvicorn tikra.main:app \
+    --host "${TIKRA_LISTEN_HOST:-::}" \
+    --port "${TIKRA_LISTEN_PORT:-80}" \
+    "$@"

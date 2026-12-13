@@ -22,7 +22,6 @@ RUN mkdir -p /data \
 
 USER tikra
 
-EXPOSE 8000
+EXPOSE 80
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]
-CMD ["--host", "0.0.0.0", "--port", "8000"]

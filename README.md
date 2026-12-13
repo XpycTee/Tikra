@@ -79,11 +79,14 @@ docker compose up --build -d
 docker compose logs -f tikra
 ```
 
-The service listens on port `8000`. Compose sets `TIKRA_DATA_DIR=/data` and
-stores the SQLite database in the persistent `tikra-data` volume. Stopping the
-service with `docker compose down` keeps the database; remove the volume only
-when you intend to delete that data. The image runs as a non-root user and
-does not include `.env` or other local data.
+The container listens on `[::]:80` by default. On systems with dual-stack
+IPv6 sockets, this accepts both IPv6 and IPv4 connections. Set
+`TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT` in `.env` to change the listener;
+Compose publishes the configured port on the host as well. Compose sets
+`TIKRA_DATA_DIR=/data` and stores the SQLite database in the persistent
+`tikra-data` volume. Stopping the service with `docker compose down` keeps the
+database; remove the volume only when you intend to delete that data. The image
+runs as a non-root user and does not include `.env` or other local data.
 
 The container entrypoint validates the same application settings used by
 Tikra, then checks that its data directory can be created and written before
@@ -109,6 +112,8 @@ Configuration is read from environment variables and `.env` at application start
 | Variable | Default | Description |
 | --- | --- | --- |
 | `TIKRA_BASE_URL` | Required | Public scheme, host, and optional path prefix used in ACME URLs and JWS URL verification |
+| `TIKRA_LISTEN_HOST` | `::` (Docker) | Uvicorn bind address used by the container entrypoint; the IPv6 wildcard address accepts IPv4 too when the system has dual-stack IPv6 sockets enabled |
+| `TIKRA_LISTEN_PORT` | `80` (Docker) | Uvicorn port used by the container entrypoint; Docker Compose publishes the same port on the host |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory containing `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty; allow all | Comma-separated DNS names or wildcard patterns |
 | `TIKRA_DNS_RESOLVERS` | Empty; system resolvers | Comma-separated IPv4 or IPv6 DNS resolver addresses |

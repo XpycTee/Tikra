@@ -20,8 +20,6 @@ RUN mkdir -p /data \
     && chown -R tikra:tikra /app /data \
     && chmod 755 /usr/local/bin/docker-entrypoint
 
-USER tikra
-
 EXPOSE 80
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]

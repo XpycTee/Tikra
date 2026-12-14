@@ -3,6 +3,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
+from fastapi import Request
 from httpx import ASGITransport, AsyncClient
 
 from tikra.core.config import Settings
@@ -49,6 +50,52 @@ async def test_application_lifespan_and_nonce_middleware(
         )
 
     assert (tmp_path / "tikra.db").exists()
+
+
+@pytest.mark.asyncio
+async def test_application_uses_forwarded_client_ip_only_from_trusted_proxy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        data_dir=tmp_path,
+        debug=True,
+        proxy_trusted_hosts=("192.0.2.10",),
+    )
+    monkeypatch.setattr(
+        Settings,
+        "from_environment",
+        classmethod(lambda cls: settings),
+    )
+    main_module = importlib.import_module("tikra.main")
+    app = main_module.create_app()
+
+    async def client_ip(request: Request) -> dict[str, str]:
+        return {"client_ip": request.client.host}
+
+    app.add_api_route("/client-ip", client_ip, methods=["GET"])
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app, client=("192.0.2.10", 1234)),
+        base_url="http://ra.example.test",
+    ) as client:
+        trusted_response = await client.get(
+            "/client-ip",
+            headers={"X-Forwarded-For": "198.51.100.25"},
+        )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app, client=("192.0.2.11", 1234)),
+        base_url="http://ra.example.test",
+    ) as client:
+        untrusted_response = await client.get(
+            "/client-ip",
+            headers={"X-Forwarded-For": "198.51.100.25"},
+        )
+
+    assert trusted_response.json() == {"client_ip": "198.51.100.25"}
+    assert untrusted_response.json() == {"client_ip": "192.0.2.11"}
 
 
 def test_create_app_selects_routeros_provider(

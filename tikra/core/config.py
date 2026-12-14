@@ -30,6 +30,7 @@ class Settings:
     data_dir: Path = Path("/data")
     allowed_domains: tuple[str, ...] = ()
     dns_resolvers: tuple[str, ...] = ()
+    proxy_trusted_hosts: tuple[str, ...] = ("127.0.0.1", "::1")
     debug: bool = False
     ca_provider: str | None = None
     mikrotik_url: str | None = None
@@ -66,6 +67,15 @@ class Settings:
             except ValueError as exc:
                 raise ValueError(
                     f"Invalid IP address in TIKRA_DNS_RESOLVERS: '{resolver_ip}'"
+                ) from exc
+
+        for proxy_host in self.proxy_trusted_hosts:
+            try:
+                ipaddress.ip_network(proxy_host, strict=False)
+            except ValueError as exc:
+                raise ValueError(
+                    "Invalid IP address or network in "
+                    f"TIKRA_PROXY_TRUSTED_HOSTS: '{proxy_host}'"
                 ) from exc
 
         if self.ca_provider not in {"dummy", "routeros"}:
@@ -140,6 +150,9 @@ class Settings:
             data_dir=env.path("TIKRA_DATA_DIR", Path("/data")),
             allowed_domains=_parse_clean_list(env.list("TIKRA_ALLOWED_DOMAINS", [])),
             dns_resolvers=_parse_clean_list(env.list("TIKRA_DNS_RESOLVERS", [])),
+            proxy_trusted_hosts=_parse_clean_list(
+                env.list("TIKRA_PROXY_TRUSTED_HOSTS", ["127.0.0.1", "::1"])
+            ),
             debug=debug,
             ca_provider="dummy" if debug else configured_ca_provider,
             mikrotik_url=env.str("TIKRA_MIKROTIK_URL", None),

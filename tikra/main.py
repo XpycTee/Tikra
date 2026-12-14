@@ -3,6 +3,7 @@ import logging
 
 from fastapi import FastAPI, Request
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from tikra.api.routes import router 
 from tikra.core.config import Settings
@@ -27,6 +28,10 @@ def create_app() -> FastAPI:
         title="Tikra: Lightweight ACME Registration Authority",
         debug=False,
         lifespan=lifespan,
+    )
+    app.add_middleware(
+        ProxyHeadersMiddleware,
+        trusted_hosts=list(settings.proxy_trusted_hosts),
     )
     app.state.settings = settings
     app.state.nonce_manager = NonceManager()

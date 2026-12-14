@@ -67,6 +67,27 @@ def test_settings_accept_ipv4_and_ipv6_dns_resolvers() -> None:
     assert settings.dns_resolvers == ("192.0.2.53", "2001:db8::53")
 
 
+def test_settings_validate_trusted_proxy_addresses() -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        proxy_trusted_hosts=("127.0.0.1", "192.0.2.0/24", "2001:db8::/32"),
+        debug=True,
+    )
+
+    assert settings.proxy_trusted_hosts == (
+        "127.0.0.1",
+        "192.0.2.0/24",
+        "2001:db8::/32",
+    )
+
+    with pytest.raises(ValueError, match="TIKRA_PROXY_TRUSTED_HOSTS"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            proxy_trusted_hosts=("not-an-ip",),
+            debug=True,
+        )
+
+
 def test_build_url_preserves_base_and_removes_query_and_fragment() -> None:
     base_url = urlparse("https://ra.example.test/acme/?old=1#fragment")
     settings = Settings(base_url=base_url, debug=True)
@@ -79,6 +100,7 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
     env_values = {
         "TIKRA_ALLOWED_DOMAINS": [" *.example.test ", "", "www.example.test "],
         "TIKRA_DNS_RESOLVERS": [" 192.0.2.53 ", ""],
+        "TIKRA_PROXY_TRUSTED_HOSTS": [" 192.0.2.10 ", "192.0.2.0/24"],
         "TIKRA_CERTIFICATE_VALIDITY_DAYS": 30,
     }
     stub_env = SimpleNamespace(
@@ -97,6 +119,7 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
 
     assert settings.allowed_domains == ("*.example.test", "www.example.test")
     assert settings.dns_resolvers == ("192.0.2.53",)
+    assert settings.proxy_trusted_hosts == ("192.0.2.10", "192.0.2.0/24")
     assert settings.data_dir == Path("/tmp/tikra-test-data")
     assert settings.certificate_validity_days == 30
 

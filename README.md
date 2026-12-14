@@ -114,6 +114,7 @@ Configuration is read from environment variables and `.env` at application start
 | `TIKRA_BASE_URL` | Required | Public scheme, host, and optional path prefix used in ACME URLs and JWS URL verification |
 | `TIKRA_LISTEN_HOST` | `::` (Docker) | Uvicorn bind address used by the container entrypoint; the IPv6 wildcard address accepts IPv4 too when the system has dual-stack IPv6 sockets enabled |
 | `TIKRA_LISTEN_PORT` | `8000` (Docker) | Uvicorn port used by the container entrypoint; Docker Compose publishes the same port on the host |
+| `TIKRA_PROXY_TRUSTED_HOSTS` | `127.0.0.1,::1` | Comma-separated IP addresses or CIDR networks of trusted reverse proxies; forwarded client addresses are ignored from other sources |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory containing `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty; allow all | Comma-separated DNS names or wildcard patterns |
 | `TIKRA_DNS_RESOLVERS` | Empty; system resolvers | Comma-separated IPv4 or IPv6 DNS resolver addresses |
@@ -132,6 +133,13 @@ Configuration is read from environment variables and `.env` at application start
 | `TIKRA_MIKROTIK_TLS_VERIFY` | `true` | Whether to verify RouterOS's HTTPS certificate for Tikra's REST requests; set to `false` only on trusted private or testing networks |
 
 Boolean values use `true` or `false`. List values are comma-separated and ignore surrounding whitespace.
+
+When Tikra is behind a reverse proxy, set `TIKRA_PROXY_TRUSTED_HOSTS` to the
+proxy's source IP address or network (for example, `172.20.0.0/16` for a
+dedicated Docker network). Tikra then uses the proxy's `X-Forwarded-For` and
+`X-Forwarded-Proto` headers so `request.client.host` reflects the original
+client. Do not trust all addresses; only configure networks from which your
+reverse proxy connects.
 
 > [!IMPORTANT]
 > `TIKRA_SKIP_VALIDATION=true` automatically requires EAB and domain allowlisting remains active. Treat skip-validation mode as trusted testing only.

@@ -24,9 +24,36 @@ async def test_init_db_creates_schema_and_enables_sqlite_foreign_keys(
         async with engine.connect() as connection:
             foreign_keys = await connection.exec_driver_sql("PRAGMA foreign_keys")
             journal_mode = await connection.exec_driver_sql("PRAGMA journal_mode")
+            order_columns = await connection.exec_driver_sql("PRAGMA table_info(orders)")
 
         assert foreign_keys.scalar_one() == 1
         assert journal_mode.scalar_one().lower() == "wal"
+        assert "revoked_at" in {row[1] for row in order_columns}
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_init_db_migrates_existing_orders_table(tmp_path: Path) -> None:
+    engine = create_db_engine(tmp_path / "existing.db")
+    try:
+        async with engine.begin() as connection:
+            await connection.exec_driver_sql(
+                "CREATE TABLE orders ("
+                "id INTEGER PRIMARY KEY, "
+                "account_id INTEGER NOT NULL, "
+                "status VARCHAR(20) NOT NULL, "
+                "identifiers JSON NOT NULL, "
+                "expires_at DATETIME NOT NULL, "
+                "certificate_pem TEXT, "
+                "created_at DATETIME NOT NULL)"
+            )
+
+        await init_db(engine)
+
+        async with engine.connect() as connection:
+            result = await connection.exec_driver_sql("PRAGMA table_info(orders)")
+        assert "revoked_at" in {row[1] for row in result}
     finally:
         await engine.dispose()
 

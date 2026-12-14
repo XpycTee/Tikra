@@ -23,6 +23,7 @@ def _parse_optional_path(raw_path: str | None) -> Path | None:
 class Settings:
     base_url: ParseResult
     skip_validation: bool = False
+    certificate_validity_days: int = 90
     eab_required: bool = False
     eab_kid: str | None = None
     eab_hmac_key: str | None = None
@@ -39,6 +40,9 @@ class Settings:
     mikrotik_tls_verify: bool = True
 
     def __post_init__(self) -> None:
+        if self.certificate_validity_days < 1:
+            raise ValueError("TIKRA_CERTIFICATE_VALIDITY_DAYS must be a positive integer.")
+
         # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set
         if self.skip_validation and not self.eab_required:
             object.__setattr__(self, "eab_required", True)
@@ -129,6 +133,7 @@ class Settings:
         return cls(
             base_url=env.url("TIKRA_BASE_URL"),
             skip_validation=env.bool("TIKRA_SKIP_VALIDATION", False),
+            certificate_validity_days=env.int("TIKRA_CERTIFICATE_VALIDITY_DAYS", 90),
             eab_required=env.bool("TIKRA_EAB_ENABLED", False),
             eab_kid=env.str("TIKRA_EAB_KID", None),
             eab_hmac_key=env.str("TIKRA_EAB_HMAC_KEY", None),

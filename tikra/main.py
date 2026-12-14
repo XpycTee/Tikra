@@ -20,6 +20,11 @@ def create_app() -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if settings.base_url.scheme == "http" and not settings.debug:
+            logging.getLogger(__name__).warning(
+                "TIKRA_BASE_URL uses plain HTTP. RFC 8555 requires HTTPS in "
+                "production (use a reverse proxy with TLS termination)."
+            )
         await init_db(engine)
         yield
         await engine.dispose()

@@ -141,6 +141,11 @@ dedicated Docker network). Tikra then uses the proxy's `X-Forwarded-For` and
 client. Do not trust all addresses; only configure networks from which your
 reverse proxy connects.
 
+In production behind a reverse proxy, set `TIKRA_BASE_URL` to the public
+`https://` URL, even if the proxy connects to Tikra over HTTP. Do not expose an
+HTTP listener for the ACME hostname; if the proxy must accept HTTP on that
+hostname, return `403` or `404` rather than redirecting to HTTPS.
+
 > [!IMPORTANT]
 > `TIKRA_SKIP_VALIDATION=true` automatically requires EAB and domain allowlisting remains active. Treat skip-validation mode as trusted testing only.
 

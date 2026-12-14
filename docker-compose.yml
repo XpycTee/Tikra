@@ -1,8 +1,6 @@
 services:
   tikra:
-    build:
-      context: .
-    image: tikra:local
+    image: ghcr.io/xpyctee/tikra:latest
     env_file:
       - .env
     environment:

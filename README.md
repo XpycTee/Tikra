@@ -5,12 +5,13 @@ Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It i
 > [!WARNING]
 > Tikra signs certificates through the configured RouterOS CA by default. The
 > RouterOS host, REST credentials, and an existing signing CA must be configured.
-> The in-memory `DummyCAProvider` is available only when `TIKRA_DEBUG=true` and
-> is intended for testing, not production certificate issuance.
+> The dedicated RouterOS user (for example `acme-bot`) must be restricted to the
+> Tikra container or host IP address: `/user/add acme-bot address=CONTAINER_IP`,
+> otherwise the stored credentials can be reused from any other host.
 
 ## Features
 
-- ACME v2 directory, nonce, account, order, authorization, challenge, and certificate endpoints
+- ACME v2 directory, nonce, account, order, authorization, challenge, certificate, and revoke endpoints
 - JWS/JWK authentication with Replay-Nonce protection
 - Optional EAB verification for account registration
 - `http-01` and `dns-01` domain ownership checks
@@ -18,12 +19,6 @@ Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It i
 - Async SQLite storage with WAL and foreign-key enforcement
 - CSR signature and DNS SAN validation
 - ACME-compatible problem responses
-
-## Prerequisites
-
-- Python 3
-- A writable local directory for SQLite storage
-- DNS or HTTP connectivity for challenge validation
 
 ## Getting started
 
@@ -75,7 +70,7 @@ cp example.env .env
 Build and start Tikra:
 
 ```bash
-docker compose up --build -d
+docker compose up -d
 docker compose logs -f tikra
 ```
 
@@ -92,18 +87,6 @@ The container entrypoint validates the same application settings used by
 Tikra, then checks that its data directory can be created and written before
 starting Uvicorn. Invalid configuration or an unwritable data directory stops
 startup with an error.
-
-### Publishing a release image
-
-Pushing a tag in `vMAJOR.MINOR.PATCH` format (for example, `v1.2.3`) starts the
-GitHub Actions workflow that builds and publishes `linux/amd64` and
-`linux/arm64` images to `ghcr.io/<owner>/tikra`. Stable releases get the image
-tags `1.2.3`, `1.2`, `1`, and `latest`.
-
-Pre-releases are also supported, for example `v1.2.3-beta.1` or `v1.2.3-rc.1`.
-They are published with their exact version tag (such as `1.2.3-rc.1`) and
-never update `latest` or the stable version tags. The workflow uses the
-repository's `GITHUB_TOKEN` to publish to GitHub Container Registry.
 
 ## Configuration
 
@@ -171,7 +154,18 @@ Configure the following objects before starting Tikra with the RouterOS provider
    name configured in `TIKRA_MIKROTIK_SIGNING_CA_NAME` must match this certificate
    exactly. Tikra does not create or replace the root CA.
 2. **Create a dedicated REST user.** Create a separate RouterOS user for Tikra
-   and set `TIKRA_MIKROTIK_USER` and `TIKRA_MIKROTIK_PASSWORD`.
+   and set `TIKRA_MIKROTIK_USER` and `TIKRA_MIKROTIK_PASSWORD`. Always restrict
+   that user to the Tikra container or host IP address in the user's `address`
+   field, so the credentials cannot be used from another host:
+
+   ```routeros
+   /user/add acme-bot address=CONTAINER_IP name=acme-bot password=... group=tikra
+   ```
+
+   > [!WARNING]
+   > Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
+   > password grants full REST access to the CA from any network host.
+
 3. **Assign RouterOS rights.** Create a dedicated group or use an existing group
    with these policies: `rest-api`, `api`, `read`, `write`, `sensitive`, `ftp`,
    `policy`, and `test`. Assign the group to the Tikra REST user.
@@ -320,7 +314,16 @@ Tests use `tmp_path` or in-memory/temporary databases. Avoid running test fixtur
 - `Dockerfile`, `docker-compose.yml`, and `.dockerignore` - container build and run configuration
 - `docker-entrypoint.sh` - startup configuration and data-directory checks
 
-## Current limitations
+## License
 
-- RouterOS signing is the default and requires an existing CA and a configured REST user. `DummyCAProvider` is restricted to debug mode.
-- `TIKRA_MODE` is not implemented. Validation is controlled by `TIKRA_SKIP_VALIDATION`.
+This project is released under the MIT License. See [LICENSE](LICENSE) for the full text.
+
+## Support
+
+Anyone who wants to help with development is welcome to open issues or submit pull requests.
+
+If you want to support the project financially:
+
+- USDT (TON network): `UQCyONkweyRW7xsMdIIIXckyIgJZE4PGMw6l3vthfQ1O6VyD`
+- USDT (TRC20 network): `TH6CTQm3Hzuz4mswgDm5Bu5BkScUmp7mjz`
+- Gram: `UQCyONkweyRW7xsMdIIIXckyIgJZE4PGMw6l3vthfQ1O6VyD`

@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import base64
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from urllib.parse import urlparse
@@ -22,7 +23,7 @@ from tikra.api.routes import router
 from tikra.core.config import Settings
 from tikra.core.exceptions import AcmeError, register_exception_handlers
 from tikra.core.security import ACME_JWS_REGISTRY, NonceManager
-from tikra.db.models import Account
+from tikra.db.models import Account, Order
 from tikra.db.session import create_db_engine, init_db
 from tikra.services.mikrotik import DummyCAProvider
 
@@ -193,8 +194,11 @@ async def _post_as_account(
     )
 
 
-def _make_csr(domain: str) -> bytes:
-    key = ec.generate_private_key(ec.SECP256R1())
+def _make_csr(
+    domain: str,
+    private_key: ec.EllipticCurvePrivateKey | None = None,
+) -> bytes:
+    key = private_key or ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, domain)])
     csr = (
         x509.CertificateSigningRequestBuilder()
@@ -292,6 +296,143 @@ async def test_acme_order_lifecycle_issues_and_downloads_certificate(
         "application/pem-certificate-chain"
     )
     assert certificate_response.text.count("-----BEGIN CERTIFICATE-----") == 2
+
+    leaf_certificate = x509.load_pem_x509_certificate(certificate_response.content)
+    certificate_payload = {
+        "certificate": _b64url(
+            leaf_certificate.public_bytes(serialization.Encoding.DER)
+        )
+    }
+    revocation_response = await _post_as_account(
+        client,
+        app,
+        "/revokeCert",
+        key,
+        account_url,
+        certificate_payload,
+    )
+    assert revocation_response.status_code == 200
+    assert not revocation_response.content
+
+    repeated_revocation = await _post_as_account(
+        client,
+        app,
+        "/revokeCert",
+        key,
+        account_url,
+        certificate_payload,
+    )
+    assert repeated_revocation.status_code == 400
+    assert repeated_revocation.json()["type"].endswith(":alreadyRevoked")
+
+
+@pytest.mark.asyncio
+async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    account_key = _new_client_key()
+    certificate_private_key = ec.generate_private_key(ec.SECP256R1())
+    dummy_provider = app.state.ca_provider
+
+    async with app.state.session_factory() as session:
+        account = Account(
+            jwk_thumbprint=account_key.thumbprint(),
+            jwk_json=json.dumps(account_key.as_dict(private=False)),
+            status="valid",
+            contact=[],
+        )
+        order = Order(
+            account=account,
+            status="processing",
+            identifiers=[{"type": "dns", "value": "www.example.test"}],
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+        )
+        session.add(order)
+        await session.commit()
+
+        csr_der = _make_csr("www.example.test", certificate_private_key)
+        certificate_name = f"tikra-{order.id}-www.example.test"
+        order.certificate_pem = await app.state.ca_provider.sign_csr(
+            csr_der,
+            certificate_name,
+        )
+        order.status = "valid"
+        await session.commit()
+
+    issued_certificate = x509.load_pem_x509_certificate(order.certificate_pem.encode())
+    certificate_payload = {
+        "certificate": _b64url(
+            issued_certificate.public_bytes(serialization.Encoding.DER)
+        )
+    }
+    invalid_reason_response = await client.post(
+        "/revokeCert",
+        json=_signed_request(
+            app,
+            "/revokeCert",
+            account_key,
+            json.dumps({**certificate_payload, "reason": 7}).encode(),
+        ),
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert invalid_reason_response.status_code == 400
+    assert invalid_reason_response.json()["type"].endswith(":badRevocationReason")
+
+    certificate_key = ECKey.import_key(certificate_private_key)
+    wrong_key_response = await client.post(
+        "/revokeCert",
+        json=_signed_request(
+            app,
+            "/revokeCert",
+            account_key,
+            json.dumps(certificate_payload).encode(),
+        ),
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert wrong_key_response.status_code == 403
+    assert wrong_key_response.json()["type"].endswith(":unauthorized")
+
+    class FailingRevocationCA:
+        async def revoke_certificate(self, certificate_name_prefix: str) -> None:
+            raise RuntimeError("test revocation failure")
+
+    app.state.ca_provider = FailingRevocationCA()
+    failed_revocation = await client.post(
+        "/revokeCert",
+        json=_signed_request(
+            app,
+            "/revokeCert",
+            certificate_key,
+            json.dumps(certificate_payload).encode(),
+        ),
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert failed_revocation.status_code == 500
+    assert failed_revocation.json()["type"].endswith(":serverInternal")
+
+    async with app.state.session_factory() as session:
+        stored_order = await session.get(Order, order.id)
+        assert stored_order is not None
+        assert stored_order.revoked_at is None
+
+    app.state.ca_provider = dummy_provider
+    revocation_response = await client.post(
+        "/revokeCert",
+        json=_signed_request(
+            app,
+            "/revokeCert",
+            certificate_key,
+            json.dumps({**certificate_payload, "reason": 1}).encode(),
+        ),
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert revocation_response.status_code == 200, revocation_response.text
+
+    async with app.state.session_factory() as session:
+        stored_order = await session.get(Order, order.id)
+        assert stored_order is not None
+        assert stored_order.revoked_at is not None
 
 
 @pytest.mark.asyncio
@@ -644,6 +785,9 @@ async def test_account_registration_requires_valid_eab_and_supports_only_return_
 
     directory = await client.get("/directory")
     assert directory.json()["meta"] == {"externalAccountRequired": True}
+    assert directory.json()["revokeCert"] == app.state.settings.build_url(
+        "/revokeCert"
+    )
 
     missing_binding = _signed_request(
         app,
@@ -1011,7 +1155,9 @@ async def test_ca_signing_failure_invalidates_order_and_bad_csr_is_reported(
     assert bad_csr.json()["type"].endswith(":badCSR")
 
     class FailingCA:
-        async def sign_csr(self, csr_der: bytes) -> str:
+        async def sign_csr(
+            self, csr_der: bytes, certificate_name: str
+        ) -> str:
             raise RuntimeError("test signing failure")
 
     app.state.ca_provider = FailingCA()

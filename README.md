@@ -163,8 +163,8 @@ Configure the following objects before starting Tikra with the RouterOS provider
    with these policies: `rest-api`, `api`, `read`, `write`, `sensitive`, `ftp`,
    `policy`, and `test`. Assign the group to the Tikra REST user.
 
-   These policies cover the REST operations used by Tikra: certificate listing
-   and signing, certificate export, and temporary CSR/exported-file
+   These policies cover the REST operations used by Tikra: certificate listing,
+   signing and revocation, certificate export, and temporary CSR/exported-file
    upload, read, and delete.
 4. **Enable the HTTPS REST API.** Configure RouterOS HTTPS on a private address
    or dedicated management interface, and set `TIKRA_MIKROTIK_URL` to its
@@ -196,6 +196,7 @@ Tikra uses these REST operations:
 - list certificates;
 - upload a temporary CSR file;
 - sign a certificate request with the configured CA;
+- revoke an issued certificate by its Tikra name prefix;
 - export the leaf and CA certificates;
 - read exported certificate files;
 - remove temporary CSR and exported files.
@@ -208,15 +209,30 @@ store; Tikra removes its temporary CSR and exported files.
 
 The current endpoints implement the following flow:
 
-1. `GET /directory` describes the nonce, account, and order endpoints.
+1. `GET /directory` describes the nonce, account, order, and revocation endpoints.
 2. `HEAD` or `GET /nonce` issues a fresh Replay-Nonce.
 3. `POST /account` creates or retrieves an account.
 4. `POST /order` creates a pending order and authorization challenges.
 5. `POST /challenge/{challenge_id}` performs `http-01` or `dns-01` validation.
 6. `POST /order/{order_id}/finalize` validates the CSR and requests certificate issuance.
 7. `POST /cert/{order_id}` downloads the PEM certificate chain.
+8. `POST /revokeCert` revokes a certificate issued by Tikra.
 
-All account and order POST operations use JWS. New-account requests carry a `jwk`; later requests carry an account `kid`.
+ACME POST operations use JWS. New-account requests carry a `jwk`; most later
+requests carry an account `kid`. Revocation accepts either the issuing
+account's `kid` or a `jwk` matching the certificate's public key. Its payload
+contains the base64url-encoded DER certificate and may include a revocation
+`reason` from RFC 5280. A successful request returns an empty `200` response.
+Repeating a successful request returns `alreadyRevoked`. The reason is treated
+as an advisory hint; RouterOS's `issued-revoke` operation does not accept a
+reason value.
+
+After signing, Tikra matches the new RouterOS certificate to its CSR and sets
+its name to `tikra-{order_id}-{first_domain}`. It revokes by finding that
+order's name prefix. This avoids ambiguity when a certificate's common name is
+different from its SANs. Revocation is available for certificates issued with
+this naming scheme; certificates issued before this feature are not found by
+CN.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -229,6 +245,7 @@ All account and order POST operations use JWS. New-account requests carry a `jwk
 | `POST` | `/challenge/{challenge_id}` | Start challenge validation |
 | `POST` | `/order/{order_id}/finalize` | Validate CSR and issue certificate |
 | `POST` | `/cert/{order_id}` | Download certificate chain |
+| `POST` | `/revokeCert` | Revoke a certificate |
 
 ## Validation modes
 

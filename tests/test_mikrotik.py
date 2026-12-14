@@ -36,7 +36,10 @@ def _make_csr(domain: str, *, include_san: bool) -> bytes:
 async def test_dummy_ca_signs_csr_and_preserves_san() -> None:
     provider = DummyCAProvider(validity_days=30)
 
-    chain = await provider.sign_csr(_make_csr("www.example.test", include_san=True))
+    chain = await provider.sign_csr(
+        _make_csr("www.example.test", include_san=True),
+        "tikra-1-www.example.test",
+    )
     pem_end = b"-----END CERTIFICATE-----"
     certificates = [
         x509.load_pem_x509_certificate(block + pem_end)
@@ -62,7 +65,10 @@ async def test_dummy_ca_signs_csr_and_preserves_san() -> None:
 async def test_dummy_ca_signs_csr_without_san() -> None:
     provider = DummyCAProvider()
 
-    chain = await provider.sign_csr(_make_csr("example.test", include_san=False))
+    chain = await provider.sign_csr(
+        _make_csr("example.test", include_san=False),
+        "tikra-1-example.test",
+    )
     leaf = x509.load_pem_x509_certificate(chain.encode())
 
     with pytest.raises(x509.ExtensionNotFound):
@@ -136,6 +142,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
     ca_key, ca_certificate = _make_routeros_ca()
     files: dict[str, str] = {}
     issued_certificates: dict[str, str] = {}
+    renamed_certificates: list[str] = []
     verify_values: list[bool | str] = []
     router_ca_file = tmp_path / "router-ca.pem"
     router_ca_file.write_bytes(ca_certificate.public_bytes(serialization.Encoding.PEM))
@@ -156,6 +163,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
         if request.method == "POST" and request.url.path.endswith(
             "/certificate/sign-certificate-request"
         ):
+            assert "name" not in payload
             assert payload["days-valid"] == "30"
             csr = x509.load_pem_x509_csr(files[payload["file-name"]].encode("ascii"))
             target_leaf = _issue_leaf(csr, ca_key, ca_certificate)
@@ -175,6 +183,15 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
                 serialization.Encoding.PEM
             ).decode("ascii")
             return httpx2.Response(200, json=[])
+        if request.method == "PATCH" and request.url.path == (
+            "/rest/certificate/*z-target"
+        ):
+            assert payload["name"] == "tikra-1-www.example.test"
+            renamed_certificates.append(payload["name"])
+            return httpx2.Response(
+                200,
+                json={".id": "*z-target", "name": payload["name"]},
+            )
         if request.method == "POST" and request.url.path.endswith(
             "/certificate/export-certificate"
         ):
@@ -213,7 +230,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
     monkeypatch.setattr("tikra.services.mikrotik.httpx2.AsyncClient", client_factory)
     provider = RouterOSCAProvider(_routeros_settings(tls_ca_file=router_ca_file))
 
-    chain = await provider.sign_csr(csr_der)
+    chain = await provider.sign_csr(csr_der, "tikra-1-www.example.test")
 
     chain_certificates = [
         x509.load_pem_x509_certificate(block + b"-----END CERTIFICATE-----")
@@ -222,6 +239,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
     ]
     assert len(chain_certificates) == 2
     assert chain_certificates[0].issuer == chain_certificates[1].subject
+    assert renamed_certificates == ["tikra-1-www.example.test"]
     assert not files
     assert verify_values == [str(router_ca_file), str(router_ca_file)]
 
@@ -249,6 +267,45 @@ async def test_routeros_provider_can_disable_tls_verification(
 
     assert errors == []
     assert verify_values == [False]
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_revokes_only_the_exact_order_prefix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    revoked_numbers: list[str] = []
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET" and request.url.path == "/rest/certificate":
+            assert request.url.params[".proplist"] == ".id,name"
+            return httpx2.Response(
+                200,
+                json=[
+                    {".id": "*42", "name": "tikra-42-www.example.test"},
+                    {".id": "*420", "name": "tikra-420-www.example.test"},
+                    {".id": "*43", "name": "tikra-43-www.example.test"},
+                ],
+            )
+        if (
+            request.method == "POST"
+            and request.url.path == "/rest/certificate/issued-revoke"
+        ):
+            payload = json.loads(request.content)
+            revoked_numbers.append(payload["numbers"])
+            return httpx2.Response(200, json=[])
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "tikra.services.mikrotik.httpx2.AsyncClient",
+        lambda **kwargs: original_client(transport=transport, **kwargs),
+    )
+    provider = RouterOSCAProvider(_routeros_settings())
+
+    await provider.revoke_certificate("tikra-42-")
+
+    assert revoked_numbers == ["*42"]
 
 
 @pytest.mark.asyncio
@@ -283,7 +340,10 @@ async def test_routeros_provider_surfaces_signing_errors_and_cleans_up(
     provider = RouterOSCAProvider(_routeros_settings())
 
     with pytest.raises(RouterOSCAError, match="signing failed"):
-        await provider.sign_csr(_make_csr("www.example.test", include_san=True))
+        await provider.sign_csr(
+            _make_csr("www.example.test", include_san=True),
+            "tikra-1-www.example.test",
+        )
 
     assert not files
 
@@ -294,4 +354,7 @@ async def test_routeros_provider_rejects_oversized_csr() -> None:
     provider._MAX_CSR_FILE_SIZE = 1
 
     with pytest.raises(RouterOSCAError, match="exceeds RouterOS"):
-        await provider.sign_csr(_make_csr("www.example.test", include_san=True))
+        await provider.sign_csr(
+            _make_csr("www.example.test", include_san=True),
+            "tikra-1-www.example.test",
+        )

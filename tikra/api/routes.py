@@ -1,23 +1,35 @@
 from datetime import datetime, timedelta, timezone
+import binascii
 import json
+import re
 import secrets
 
+from cryptography import x509
+from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from tikra.api.dependencies import VerifiedJwsRequest, verify_new_account_jws, verify_account_jws
+from tikra.api.dependencies import (
+    VerifiedJwsRequest,
+    verify_account_jws,
+    verify_new_account_jws,
+    verify_revocation_jws,
+)
 from tikra.services.checker import is_domain_allowed, verify_dns01, verify_http01
-from tikra.services.mikrotik import CAProvider
 from tikra.core.exceptions import AcmeError
 from tikra.core.config import Settings
-from tikra.core.security import verify_eab
+from tikra.core.security import b64url_decode, verify_eab
 from tikra.core.csr import parse_and_validate_csr
 from tikra.db.models import Account, Authorization, Challenge, Order
 from tikra.db.session import get_session
+from tikra.services.mikrotik import CAProvider
 
 router = APIRouter()
+
+_REVOCATION_REASONS = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10}
 
 
 @router.get('/directory')
@@ -29,6 +41,7 @@ async def get_directory(request: Request) -> dict:
         "newNonce": settings.build_url("/nonce"),
         "newAccount": settings.build_url("/account"),
         "newOrder": settings.build_url("/order"),
+        "revokeCert": settings.build_url("/revokeCert"),
     }
 
     if settings.eab_required:
@@ -345,7 +358,10 @@ async def finalize_order(
 
     try:
         ca_provider: CAProvider = request.app.state.ca_provider
-        cert_chain_pem = await ca_provider.sign_csr(csr_der)
+        certificate_name = (
+            f"tikra-{order.id}-{order.authorizations[0].identifier_value}"
+        )
+        cert_chain_pem = await ca_provider.sign_csr(csr_der, certificate_name)
     except Exception as exc:
         order.status = "invalid"
         await session.commit()
@@ -380,3 +396,93 @@ async def download_certificate(
         content=order.certificate_pem,
         media_type="application/pem-certificate-chain",
     )
+
+
+@router.post("/revokeCert")
+async def revoke_certificate(
+    request: Request,
+    jws_req: VerifiedJwsRequest = Depends(verify_revocation_jws),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Revoke an issued certificate (RFC 8555 Section 7.6)."""
+    payload = jws_req.payload
+    if not isinstance(payload, dict):
+        raise AcmeError("malformed", "Revocation request payload must be a JSON object")
+
+    encoded_certificate = payload.get("certificate")
+    if not isinstance(encoded_certificate, str) or not re.fullmatch(
+        r"[A-Za-z0-9_-]+", encoded_certificate
+    ):
+        raise AcmeError("malformed", "Missing or malformed 'certificate' field")
+    try:
+        certificate_der = b64url_decode(encoded_certificate)
+        certificate = x509.load_der_x509_certificate(certificate_der)
+    except (binascii.Error, ValueError) as exc:
+        raise AcmeError("malformed", "The 'certificate' field is not a valid DER certificate") from exc
+
+    reason = payload.get("reason")
+    if "reason" in payload and (
+        isinstance(reason, bool)
+        or not isinstance(reason, int)
+        or reason not in _REVOCATION_REASONS
+    ):
+        raise AcmeError("badRevocationReason", "Unsupported certificate revocation reason")
+
+    orders = await session.scalars(
+        select(Order).where(Order.certificate_pem.is_not(None))
+    )
+    order: Order | None = None
+    for candidate in orders:
+        try:
+            issued_certificate = x509.load_pem_x509_certificate(
+                candidate.certificate_pem.encode("ascii")
+            )
+        except (UnicodeEncodeError, ValueError) as exc:
+            raise AcmeError(
+                "serverInternal",
+                f"Stored certificate for order {candidate.id} is invalid",
+            ) from exc
+        if issued_certificate.public_bytes(serialization.Encoding.DER) == certificate_der:
+            order = candidate
+            break
+
+    if order is None:
+        raise AcmeError("unauthorized", "Certificate was not issued by this CA")
+
+    if jws_req.account is not None:
+        if order.account_id != jws_req.account.id:
+            raise AcmeError("unauthorized", "Account did not issue this certificate")
+    else:
+        try:
+            request_key_der = jws_req.public_key.public_key.public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise AcmeError(
+                "unauthorized",
+                "The JWS key does not match the certificate public key",
+            ) from exc
+        certificate_key_der = certificate.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        if request_key_der != certificate_key_der:
+            raise AcmeError(
+                "unauthorized",
+                "The JWS key does not match the certificate public key",
+            )
+
+    if order.revoked_at is not None:
+        raise AcmeError("alreadyRevoked", "Certificate has already been revoked")
+
+    certificate_name_prefix = f"tikra-{order.id}-"
+    ca_provider: CAProvider = request.app.state.ca_provider
+    try:
+        await ca_provider.revoke_certificate(certificate_name_prefix)
+    except Exception as exc:
+        raise AcmeError("serverInternal", f"CA revocation failed: {exc}") from exc
+
+    order.revoked_at = datetime.now(timezone.utc)
+    await session.commit()
+    return Response(status_code=200)

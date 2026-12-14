@@ -18,9 +18,14 @@ class RouterOSCAError(RuntimeError):
 
 
 class CAProvider(Protocol):
-    async def sign_csr(self, csr_der: bytes) -> str:
+    async def sign_csr(self, csr_der: bytes, certificate_name: str) -> str:
         """Sign a DER-encoded CSR and return a PEM certificate chain."""
         ...
+
+    async def revoke_certificate(self, certificate_name_prefix: str) -> None:
+        """Revoke the single issued certificate matching a Tikra name prefix."""
+        ...
+
 
 class DummyCAProvider:
     """In-memory test CA provider for end-to-end ACME verification without RouterOS."""
@@ -28,6 +33,8 @@ class DummyCAProvider:
     def __init__(self, validity_days: int = 90) -> None:
         self._validity_days = validity_days
         self._ca_key = ec.generate_private_key(ec.SECP256R1())
+        self._issued_certificates: set[str] = set()
+        self._revoked_certificates: set[str] = set()
         ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Tikra Dummy Test CA")])
         now = datetime.now(timezone.utc)
         self._ca_cert = (
@@ -42,7 +49,7 @@ class DummyCAProvider:
             .sign(self._ca_key, hashes.SHA256())
         )
 
-    async def sign_csr(self, csr_der: bytes) -> str:
+    async def sign_csr(self, csr_der: bytes, certificate_name: str) -> str:
         csr = x509.load_der_x509_csr(csr_der)
         now = datetime.now(timezone.utc)
 
@@ -63,10 +70,23 @@ class DummyCAProvider:
             pass
 
         leaf_cert = builder.sign(self._ca_key, hashes.SHA256())
+        self._issued_certificates.add(certificate_name)
 
         leaf_pem = leaf_cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
         ca_pem = self._ca_cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
         return f"{leaf_pem}{ca_pem}"
+
+    async def revoke_certificate(self, certificate_name_prefix: str) -> None:
+        matches = [
+            name
+            for name in self._issued_certificates
+            if name.startswith(certificate_name_prefix)
+        ]
+        if len(matches) != 1:
+            raise RouterOSCAError(
+                "The issued certificate name prefix did not identify one certificate."
+            )
+        self._revoked_certificates.add(matches[0])
 
 
 class RouterOSCAProvider:
@@ -79,7 +99,7 @@ class RouterOSCAProvider:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
-    async def sign_csr(self, csr_der: bytes) -> str:
+    async def sign_csr(self, csr_der: bytes, certificate_name: str) -> str:
         try:
             csr = x509.load_der_x509_csr(csr_der)
         except ValueError as exc:
@@ -140,13 +160,34 @@ class RouterOSCAProvider:
                         "RouterOS did not expose the newly signed certificate."
                     )
 
-                leaf_pem = await self._export_matching_certificate(
+                certificate_id, leaf_pem = await self._export_matching_certificate(
                     client,
                     csr,
                     sorted(new_certificate_ids),
                     request_id,
                     temporary_files,
                 )
+                rename_response = await self._request(
+                    client,
+                    "PATCH",
+                    f"/certificate/{certificate_id}",
+                    json_body={"name": certificate_name},
+                )
+                try:
+                    renamed_certificate = rename_response.json()
+                except ValueError as exc:
+                    raise RouterOSCAError(
+                        "RouterOS returned an invalid response when renaming the "
+                        "issued certificate."
+                    ) from exc
+                if (
+                    not isinstance(renamed_certificate, dict)
+                    or renamed_certificate.get("name") != certificate_name
+                ):
+                    raise RouterOSCAError(
+                        "RouterOS did not apply the requested certificate name."
+                    )
+
                 issuer_file = f"tikra-{request_id}-issuer"
                 temporary_files.append(f"{issuer_file}.crt")
                 await self._request(
@@ -176,6 +217,64 @@ class RouterOSCAProvider:
                 + "; ".join(cleanup_errors)
             )
         return chain
+
+    async def revoke_certificate(self, certificate_name_prefix: str) -> None:
+        if not certificate_name_prefix.startswith("tikra-"):
+            raise RouterOSCAError("Refusing to revoke a certificate without a Tikra prefix.")
+
+        verify: bool | str = (
+            False
+            if not self._settings.mikrotik_tls_verify
+            else str(self._settings.mikrotik_tls_ca_file)
+            if self._settings.mikrotik_tls_ca_file is not None
+            else True
+        )
+        async with httpx2.AsyncClient(
+            auth=(
+                self._settings.mikrotik_user or "",
+                self._settings.mikrotik_password or "",
+            ),
+            verify=verify,
+            timeout=50.0,
+        ) as client:
+            response = await self._request(
+                client,
+                "GET",
+                "/certificate",
+                params={".proplist": ".id,name"},
+            )
+            try:
+                records = response.json()
+            except ValueError as exc:
+                raise RouterOSCAError(
+                    "RouterOS returned an invalid certificate-list response."
+                ) from exc
+            if not isinstance(records, list) or any(
+                not isinstance(record, dict)
+                or ".id" not in record
+                or not isinstance(record.get("name"), str)
+                for record in records
+            ):
+                raise RouterOSCAError(
+                    "RouterOS returned an invalid certificate-list response."
+                )
+
+            matches = [
+                str(record[".id"])
+                for record in records
+                if record["name"].startswith(certificate_name_prefix)
+            ]
+            if len(matches) != 1:
+                raise RouterOSCAError(
+                    "RouterOS certificate name prefix did not identify exactly one "
+                    f"issued certificate (found {len(matches)})."
+                )
+            await self._request(
+                client,
+                "POST",
+                "/certificate/issued-revoke",
+                json_body={"numbers": matches[0]},
+            )
 
     async def _request(
         self,
@@ -242,7 +341,7 @@ class RouterOSCAProvider:
         certificate_ids: list[str],
         request_id: str,
         temporary_files: list[str],
-    ) -> bytes:
+    ) -> tuple[str, bytes]:
         errors: list[str] = []
         for index, certificate_id in enumerate(certificate_ids):
             output_file = f"tikra-{request_id}-leaf-{index}"
@@ -265,7 +364,7 @@ class RouterOSCAProvider:
                 errors.append(f"{certificate_id}: {exc}")
                 continue
             if self._certificate_matches_csr(csr, certificate_pem):
-                return certificate_pem
+                return certificate_id, certificate_pem
             errors.append(f"{certificate_id}: public key does not match the CSR")
         detail = f" Details: {'; '.join(errors)}" if errors else ""
         raise RouterOSCAError(

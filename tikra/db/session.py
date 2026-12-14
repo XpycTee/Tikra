@@ -34,6 +34,12 @@ def create_db_engine(db_path: Path) -> AsyncEngine:
 async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        result = await conn.exec_driver_sql("PRAGMA table_info(orders)")
+        order_columns = {row[1] for row in result}
+        if "revoked_at" not in order_columns:
+            await conn.exec_driver_sql(
+                "ALTER TABLE orders ADD COLUMN revoked_at DATETIME"
+            )
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:

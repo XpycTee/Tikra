@@ -34,7 +34,7 @@ def create_app() -> FastAPI:
     if settings.ca_provider == "routeros":
         app.state.ca_provider = RouterOSCAProvider(settings)
     else:
-        app.state.ca_provider = DummyCAProvider()
+        app.state.ca_provider = DummyCAProvider(settings.certificate_validity_days)
 
     register_exception_handlers(app)
 

@@ -28,6 +28,16 @@ def test_skip_validation_forces_eab_when_keys_are_present() -> None:
     assert settings.eab_required is True
 
 
+@pytest.mark.parametrize("validity_days", [0, -1])
+def test_settings_reject_nonpositive_certificate_validity(validity_days: int) -> None:
+    with pytest.raises(ValueError, match="TIKRA_CERTIFICATE_VALIDITY_DAYS"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            certificate_validity_days=validity_days,
+            debug=True,
+        )
+
+
 @pytest.mark.parametrize(
     ("resolver", "expected_message"),
     [
@@ -69,6 +79,7 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
     env_values = {
         "TIKRA_ALLOWED_DOMAINS": [" *.example.test ", "", "www.example.test "],
         "TIKRA_DNS_RESOLVERS": [" 192.0.2.53 ", ""],
+        "TIKRA_CERTIFICATE_VALIDITY_DAYS": 30,
     }
     stub_env = SimpleNamespace(
         url=lambda name: urlparse("https://ra.example.test"),
@@ -78,6 +89,7 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
         if name == "TIKRA_DATA_DIR"
         else default,
         list=lambda name, default: env_values.get(name, default),
+        int=lambda name, default: env_values.get(name, default),
     )
     monkeypatch.setattr("tikra.core.config.env", stub_env)
 
@@ -86,6 +98,7 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
     assert settings.allowed_domains == ("*.example.test", "www.example.test")
     assert settings.dns_resolvers == ("192.0.2.53",)
     assert settings.data_dir == Path("/tmp/tikra-test-data")
+    assert settings.certificate_validity_days == 30
 
 
 def test_routeros_provider_requires_complete_https_configuration() -> None:
@@ -152,6 +165,7 @@ def test_from_environment_reads_routeros_configuration(
         str=lambda name, default=None: env_values.get(name, default),
         path=lambda name, default: default,
         list=lambda name, default: default,
+        int=lambda name, default: env_values.get(name, default),
     )
     monkeypatch.setattr("tikra.core.config.env", stub_env)
 
@@ -179,6 +193,7 @@ def test_from_environment_defaults_to_routeros_provider(
         str=lambda name, default=None: env_values.get(name, default),
         path=lambda name, default: default,
         list=lambda name, default: default,
+        int=lambda name, default: env_values.get(name, default),
     )
     monkeypatch.setattr("tikra.core.config.env", stub_env)
 
@@ -198,6 +213,7 @@ def test_debug_mode_selects_dummy_provider(
         ),
         path=lambda name, default: default,
         list=lambda name, default: default,
+        int=lambda name, default: default,
     )
     monkeypatch.setattr("tikra.core.config.env", stub_env)
 

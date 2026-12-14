@@ -25,7 +25,8 @@ class CAProvider(Protocol):
 class DummyCAProvider:
     """In-memory test CA provider for end-to-end ACME verification without RouterOS."""
 
-    def __init__(self) -> None:
+    def __init__(self, validity_days: int = 90) -> None:
+        self._validity_days = validity_days
         self._ca_key = ec.generate_private_key(ec.SECP256R1())
         ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Tikra Dummy Test CA")])
         now = datetime.now(timezone.utc)
@@ -52,7 +53,7 @@ class DummyCAProvider:
             .public_key(csr.public_key())
             .serial_number(x509.random_serial_number())
             .not_valid_before(now - timedelta(minutes=5))
-            .not_valid_after(now + timedelta(days=90))
+            .not_valid_after(now + timedelta(days=self._validity_days))
         )
 
         try:
@@ -127,6 +128,7 @@ class RouterOSCAProvider:
                     json_body={
                         "file-name": csr_file,
                         "ca": self._settings.mikrotik_signing_ca_name or "",
+                        "days-valid": str(self._settings.certificate_validity_days),
                     },
                 )
                 await asyncio.sleep(3)

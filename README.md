@@ -79,7 +79,7 @@ docker compose up --build -d
 docker compose logs -f tikra
 ```
 
-The container listens on `[::]:80` by default. On systems with dual-stack
+The container listens on `[::]:8000` by default. On systems with dual-stack
 IPv6 sockets, this accepts both IPv6 and IPv4 connections. Set
 `TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT` in `.env` to change the listener;
 Compose publishes the configured port on the host as well. Compose sets
@@ -113,7 +113,7 @@ Configuration is read from environment variables and `.env` at application start
 | --- | --- | --- |
 | `TIKRA_BASE_URL` | Required | Public scheme, host, and optional path prefix used in ACME URLs and JWS URL verification |
 | `TIKRA_LISTEN_HOST` | `::` (Docker) | Uvicorn bind address used by the container entrypoint; the IPv6 wildcard address accepts IPv4 too when the system has dual-stack IPv6 sockets enabled |
-| `TIKRA_LISTEN_PORT` | `80` (Docker) | Uvicorn port used by the container entrypoint; Docker Compose publishes the same port on the host |
+| `TIKRA_LISTEN_PORT` | `8000` (Docker) | Uvicorn port used by the container entrypoint; Docker Compose publishes the same port on the host |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory containing `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty; allow all | Comma-separated DNS names or wildcard patterns |
 | `TIKRA_DNS_RESOLVERS` | Empty; system resolvers | Comma-separated IPv4 or IPv6 DNS resolver addresses |

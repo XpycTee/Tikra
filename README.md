@@ -117,6 +117,7 @@ Configuration is read from environment variables and `.env` at application start
 | `TIKRA_DATA_DIR` | `/data` | Writable directory containing `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty; allow all | Comma-separated DNS names or wildcard patterns |
 | `TIKRA_DNS_RESOLVERS` | Empty; system resolvers | Comma-separated IPv4 or IPv6 DNS resolver addresses |
+| `TIKRA_CERTIFICATE_VALIDITY_DAYS` | `90` | Validity period in days for issued certificates; RouterOS may limit this to the signing CA's remaining validity |
 | `TIKRA_SKIP_VALIDATION` | `false` | Marks authorizations ready immediately and disables challenge checks |
 | `TIKRA_EAB_ENABLED` | `false` | Requires External Account Binding for new accounts |
 | `TIKRA_EAB_KID` | Required when EAB is enabled or skip-validation is true | External Account Binding key identifier |

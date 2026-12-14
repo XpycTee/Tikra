@@ -34,7 +34,7 @@ def _make_csr(domain: str, *, include_san: bool) -> bytes:
 
 @pytest.mark.asyncio
 async def test_dummy_ca_signs_csr_and_preserves_san() -> None:
-    provider = DummyCAProvider()
+    provider = DummyCAProvider(validity_days=30)
 
     chain = await provider.sign_csr(_make_csr("www.example.test", include_san=True))
     pem_end = b"-----END CERTIFICATE-----"
@@ -54,6 +54,8 @@ async def test_dummy_ca_signs_csr_and_preserves_san() -> None:
         ExtensionOID.SUBJECT_ALTERNATIVE_NAME
     ).value
     assert san.get_values_for_type(x509.DNSName) == ["www.example.test"]
+    assert leaf.not_valid_after_utc <= datetime.now(timezone.utc) + timedelta(days=30)
+    assert leaf.not_valid_after_utc >= datetime.now(timezone.utc) + timedelta(days=29)
 
 
 @pytest.mark.asyncio
@@ -121,6 +123,7 @@ def _routeros_settings(
         mikrotik_signing_ca_name="MyRootCA",
         mikrotik_tls_ca_file=tls_ca_file,
         mikrotik_tls_verify=tls_verify,
+        certificate_validity_days=30,
     )
 
 
@@ -153,6 +156,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
         if request.method == "POST" and request.url.path.endswith(
             "/certificate/sign-certificate-request"
         ):
+            assert payload["days-valid"] == "30"
             csr = x509.load_pem_x509_csr(files[payload["file-name"]].encode("ascii"))
             target_leaf = _issue_leaf(csr, ca_key, ca_certificate)
             wrong_subject = x509.Name(

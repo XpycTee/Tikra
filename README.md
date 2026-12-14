@@ -162,9 +162,9 @@ Configure the following objects before starting Tikra with the RouterOS provider
    /user/add acme-bot address=CONTAINER_IP name=acme-bot password=... group=tikra
    ```
 
-   > [!WARNING]
-   > Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
-   > password grants full REST access to the CA from any network host.
+> [!WARNING]
+> Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
+> password grants full REST access to the CA from any network host.
 
 3. **Assign RouterOS rights.** Create a dedicated group or use an existing group
    with these policies: `rest-api`, `api`, `read`, `write`, `sensitive`, `ftp`,

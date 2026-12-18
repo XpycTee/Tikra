@@ -43,6 +43,39 @@ auth_logger = logging.getLogger("tikra.auth")
 _REVOCATION_REASONS = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10}
 
 
+@router.get("/livez")
+async def livez() -> JSONResponse:
+    """Report that the process is alive."""
+    return JSONResponse(
+        status_code=200,
+        media_type="application/json",
+        content={"status": "ok"},
+    )
+
+
+@router.get("/readyz")
+async def readyz(request: Request) -> JSONResponse:
+    """Report readiness, including RouterOS connectivity."""
+    ca_provider: CAProvider = request.app.state.ca_provider
+    try:
+        healthy, output = await ca_provider.check_health()
+    except Exception as exc:
+        healthy, output = False, str(exc) or type(exc).__name__
+
+    check: dict[str, str] = {"status": "pass" if healthy else "fail"}
+    if not healthy:
+        check["output"] = output or "unavailable"
+
+    return JSONResponse(
+        status_code=200 if healthy else 503,
+        media_type="application/health+json",
+        content={
+            "status": "pass" if healthy else "fail",
+            "checks": {"mikrotik": check},
+        },
+    )
+
+
 @router.get('/directory')
 async def get_directory(request: Request) -> dict:
     """Return the ACME directory resource (RFC 8555 Section 7.1.1)."""

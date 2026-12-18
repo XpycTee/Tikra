@@ -31,6 +31,10 @@ class CAProvider(Protocol):
         """Revoke the single issued certificate matching a Tikra name prefix."""
         ...
 
+    async def check_health(self) -> tuple[bool, str | None]:
+        """Return CA connectivity and an optional failure description."""
+        ...
+
 
 class DummyCAProvider:
     """In-memory test CA provider for end-to-end ACME verification without RouterOS."""
@@ -93,6 +97,9 @@ class DummyCAProvider:
             )
         self._revoked_certificates.add(matches[0])
 
+    async def check_health(self) -> tuple[bool, str | None]:
+        return True, None
+
 
 class RouterOSCAProvider:
     """Signs ACME CSRs with an existing RouterOS CA through the REST API."""
@@ -103,6 +110,32 @@ class RouterOSCAProvider:
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+
+    async def check_health(self) -> tuple[bool, str | None]:
+        verify: bool | str = (
+            False
+            if not self._settings.mikrotik_tls_verify
+            else str(self._settings.mikrotik_tls_ca_file)
+            if self._settings.mikrotik_tls_ca_file is not None
+            else True
+        )
+        try:
+            async with httpx2.AsyncClient(
+                auth=(
+                    self._settings.mikrotik_user or "",
+                    self._settings.mikrotik_password or "",
+                ),
+                verify=verify,
+                timeout=5.0,
+            ) as client:
+                response = await client.get(
+                    f"{self._settings.mikrotik_rest_url}/system/resource"
+                )
+        except httpx2.RequestError as exc:
+            return False, str(exc) or type(exc).__name__
+        if response.is_error:
+            return False, f"HTTP {response.status_code}"
+        return True, None
 
     async def sign_csr(self, csr_der: bytes, certificate_name: str) -> str:
         try:

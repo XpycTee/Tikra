@@ -349,6 +349,72 @@ async def test_routeros_provider_surfaces_signing_errors_and_cleans_up(
 
 
 @pytest.mark.asyncio
+async def test_routeros_provider_health_check_succeeds_and_reports_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests: list[tuple[str, str]] = []
+    failure = httpx2.ConnectError("connection refused")
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        requests.append((request.method, request.url.path))
+        assert request.headers["authorization"].startswith("Basic ")
+        raise failure
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "tikra.services.mikrotik.httpx2.AsyncClient",
+        lambda **kwargs: original_client(transport=transport, **kwargs),
+    )
+    provider = RouterOSCAProvider(_routeros_settings())
+
+    healthy, output = await provider.check_health()
+
+    assert healthy is False
+    assert output == "connection refused"
+    assert requests == [("GET", "/rest/system/resource")]
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_health_check_handles_http_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(401, text="unauthorized")
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "tikra.services.mikrotik.httpx2.AsyncClient",
+        lambda **kwargs: original_client(transport=transport, **kwargs),
+    )
+    provider = RouterOSCAProvider(_routeros_settings())
+
+    healthy, output = await provider.check_health()
+
+    assert healthy is False
+    assert output == "HTTP 401"
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_health_check_passes_on_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json={"version": "7.16"})
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "tikra.services.mikrotik.httpx2.AsyncClient",
+        lambda **kwargs: original_client(transport=transport, **kwargs),
+    )
+    provider = RouterOSCAProvider(_routeros_settings())
+
+    assert await provider.check_health() == (True, None)
+
+
+@pytest.mark.asyncio
 async def test_routeros_provider_rejects_oversized_csr() -> None:
     provider = RouterOSCAProvider(_routeros_settings())
     provider._MAX_CSR_FILE_SIZE = 1

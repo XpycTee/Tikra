@@ -23,6 +23,7 @@ class VerifiedJwsRequest:
     public_key: Key
     jwk_dict: dict[str, Any] | None = None
     account: Account | None = None
+    protected_header: dict[str, Any] | None = None
 
 
 def _log_auth_result(
@@ -219,7 +220,12 @@ async def verify_account_jws(
         raise
 
     _log_auth_result("kid", "ok", account_id=account_id)
-    return VerifiedJwsRequest(payload=payload, public_key=public_key, account=account)
+    return VerifiedJwsRequest(
+        payload=payload,
+        public_key=public_key,
+        account=account,
+        protected_header=protected,
+    )
 
 
 async def verify_revocation_jws(

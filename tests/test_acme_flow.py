@@ -87,9 +87,10 @@ def _signed_request(
     payload: bytes,
     *,
     account_url: str | None = None,
+    alg: str = "ES256",
 ) -> dict[str, str]:
     protected: dict[str, object] = {
-        "alg": "ES256",
+        "alg": alg,
         "url": app.state.settings.build_url(path),
         "nonce": app.state.nonce_manager.generate(),
     }
@@ -102,8 +103,75 @@ def _signed_request(
         {"protected": protected},
         payload,
         key,
+        algorithms=[alg],
+        registry=ACME_JWS_REGISTRY,
+    )
+
+
+def _signed_key_change_inner_jws(
+    app: FastAPI,
+    new_key: ECKey,
+    payload: dict[str, object],
+    *,
+    url: str | None = None,
+    include_nonce: bool = False,
+    include_kid: bool = False,
+) -> dict[str, str]:
+    protected: dict[str, object] = {
+        "alg": "ES256",
+        "jwk": new_key.as_dict(private=False),
+        "url": url or app.state.settings.build_url("/key-change"),
+    }
+    if include_nonce:
+        protected["nonce"] = app.state.nonce_manager.generate()
+    if include_kid:
+        protected["kid"] = app.state.settings.build_url("/account/1")
+
+    return jws.serialize_json(
+        {"protected": protected},
+        json.dumps(payload).encode(),
+        new_key,
         algorithms=["ES256"],
         registry=ACME_JWS_REGISTRY,
+    )
+
+
+async def _post_key_change(
+    client: AsyncClient,
+    app: FastAPI,
+    old_key: ECKey,
+    new_key: ECKey,
+    account_url: str,
+    *,
+    inner_payload: dict[str, object] | None = None,
+    inner_url: str | None = None,
+    include_nonce: bool = False,
+    include_kid: bool = False,
+) -> httpx.Response:
+    inner = _signed_key_change_inner_jws(
+        app,
+        new_key,
+        inner_payload
+        if inner_payload is not None
+        else {
+            "account": account_url,
+            "oldKey": old_key.as_dict(private=False),
+        },
+        url=inner_url,
+        include_nonce=include_nonce,
+        include_kid=include_kid,
+    )
+    envelope = _signed_request(
+        app,
+        "/key-change",
+        old_key,
+        json.dumps(inner).encode(),
+        account_url=account_url,
+    )
+    return await client.post(
+        "/key-change",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
     )
 
 
@@ -113,7 +181,7 @@ def _make_eab(app: FastAPI, key: ECKey, hmac_key: bytes) -> dict[str, str]:
             "protected": {
                 "alg": "HS256",
                 "kid": app.state.settings.eab_kid,
-                "url": app.state.settings.build_url("/account"),
+                "url": app.state.settings.build_url("/new-acct"),
             }
         },
         json.dumps(key.as_dict(private=False)).encode(),
@@ -145,12 +213,12 @@ async def _create_account(
 ) -> str:
     envelope = _signed_request(
         app,
-        "/account",
+        "/new-acct",
         key,
         json.dumps({"contact": ["mailto:admin@example.test"]}).encode(),
     )
     response = await client.post(
-        "/account",
+        "/new-acct",
         json=envelope,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -170,12 +238,12 @@ async def _create_account_with_eab(
     }
     envelope = _signed_request(
         app,
-        "/account",
+        "/new-acct",
         key,
         json.dumps(payload).encode(),
     )
     response = await client.post(
-        "/account",
+        "/new-acct",
         json=envelope,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -242,7 +310,7 @@ async def test_acme_order_lifecycle_issues_and_downloads_certificate(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
@@ -317,7 +385,7 @@ async def test_acme_order_lifecycle_issues_and_downloads_certificate(
     revocation_response = await _post_as_account(
         client,
         app,
-        "/revokeCert",
+        "/revoke-cert",
         key,
         account_url,
         certificate_payload,
@@ -328,7 +396,7 @@ async def test_acme_order_lifecycle_issues_and_downloads_certificate(
     repeated_revocation = await _post_as_account(
         client,
         app,
-        "/revokeCert",
+        "/revoke-cert",
         key,
         account_url,
         certificate_payload,
@@ -378,10 +446,10 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
         )
     }
     invalid_reason_response = await client.post(
-        "/revokeCert",
+        "/revoke-cert",
         json=_signed_request(
             app,
-            "/revokeCert",
+            "/revoke-cert",
             account_key,
             json.dumps({**certificate_payload, "reason": 7}).encode(),
         ),
@@ -392,10 +460,10 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
 
     certificate_key = ECKey.import_key(certificate_private_key)
     wrong_key_response = await client.post(
-        "/revokeCert",
+        "/revoke-cert",
         json=_signed_request(
             app,
-            "/revokeCert",
+            "/revoke-cert",
             account_key,
             json.dumps(certificate_payload).encode(),
         ),
@@ -410,10 +478,10 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
 
     app.state.ca_provider = FailingRevocationCA()
     failed_revocation = await client.post(
-        "/revokeCert",
+        "/revoke-cert",
         json=_signed_request(
             app,
-            "/revokeCert",
+            "/revoke-cert",
             certificate_key,
             json.dumps(certificate_payload).encode(),
         ),
@@ -429,10 +497,10 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
 
     app.state.ca_provider = dummy_provider
     revocation_response = await client.post(
-        "/revokeCert",
+        "/revoke-cert",
         json=_signed_request(
             app,
-            "/revokeCert",
+            "/revoke-cert",
             certificate_key,
             json.dumps({**certificate_payload, "reason": 1}).encode(),
         ),
@@ -457,7 +525,7 @@ async def test_order_rejects_domain_outside_allowlist(
     response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": [{"type": "dns", "value": "outside.invalid"}]},
@@ -476,13 +544,13 @@ async def test_account_creation_is_idempotent_for_the_same_key(
     account_url = await _create_account(client, app, key)
     envelope = _signed_request(
         app,
-        "/account",
+        "/new-acct",
         key,
         json.dumps({"contact": ["mailto:admin@example.test"]}).encode(),
     )
 
     response = await client.post(
-        "/account",
+        "/new-acct",
         json=envelope,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -501,7 +569,7 @@ async def test_finalize_rejects_order_before_challenges_are_valid(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
@@ -537,7 +605,7 @@ async def test_failed_challenge_invalidates_authorization_and_order(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
@@ -595,7 +663,7 @@ async def test_order_status_is_not_visible_to_another_account(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         owner_key,
         owner_url,
         {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
@@ -626,7 +694,7 @@ async def test_account_dependency_rejects_malformed_jws_envelopes(
     client, app = acme_client
     key = _new_client_key()
 
-    valid_envelope = _signed_request(app, "/account", key, b"{}")
+    valid_envelope = _signed_request(app, "/new-acct", key, b"{}")
     malformed_protected = dict(valid_envelope)
     malformed_protected["protected"] = _b64url(b"not-json")
 
@@ -678,7 +746,7 @@ async def test_account_dependency_rejects_malformed_jws_envelopes(
     ]
 
     for body, headers, error_type in requests:
-        response = await client.post("/account", content=body, headers=headers)
+        response = await client.post("/new-acct", content=body, headers=headers)
         assert response.json()["type"].endswith(f":{error_type}")
 
 
@@ -698,7 +766,7 @@ async def test_new_account_dependency_requires_supported_jwk(
 ) -> None:
     client, app = acme_client
     key = _new_client_key()
-    envelope = _signed_request(app, "/account", key, b"{}")
+    envelope = _signed_request(app, "/new-acct", key, b"{}")
     protected = json.loads(
         base64.urlsafe_b64decode(
             envelope["protected"] + "=" * (-len(envelope["protected"]) % 4)
@@ -709,7 +777,7 @@ async def test_new_account_dependency_requires_supported_jwk(
     envelope["protected"] = _b64url(json.dumps(protected).encode())
 
     response = await client.post(
-        "/account",
+        "/new-acct",
         json=envelope,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -729,9 +797,9 @@ async def test_account_dependency_rejects_invalid_kid_and_inactive_accounts(
         "https://ra.example.test/account/not-an-id",
         "https://ra.example.test/account/999999",
     ):
-        envelope = _signed_request(app, "/order", key, b"", account_url=kid)
+        envelope = _signed_request(app, "/new-order", key, b"", account_url=kid)
         response = await client.post(
-            "/order",
+            "/new-order",
             json=envelope,
             headers={"Content-Type": "application/jose+json"},
         )
@@ -747,13 +815,13 @@ async def test_account_dependency_rejects_invalid_kid_and_inactive_accounts(
 
     envelope = _signed_request(
         app,
-        "/order",
+        "/new-order",
         key,
         b"",
         account_url=account_url,
     )
     response = await client.post(
-        "/order",
+        "/new-order",
         json=envelope,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -766,7 +834,7 @@ async def test_account_dependency_rejects_jwk_instead_of_kid(
 ) -> None:
     client, app = acme_client
     key = _new_client_key()
-    envelope = _signed_request(app, "/order", key, b"")
+    envelope = _signed_request(app, "/new-order", key, b"")
     protected = json.loads(
         base64.urlsafe_b64decode(
             envelope["protected"] + "=" * (-len(envelope["protected"]) % 4)
@@ -778,7 +846,7 @@ async def test_account_dependency_rejects_jwk_instead_of_kid(
     envelope["protected"] = _b64url(json.dumps(protected).encode())
 
     response = await client.post(
-        "/order",
+        "/new-order",
         json=envelope,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -795,19 +863,212 @@ async def test_account_registration_requires_valid_eab_and_supports_only_return_
     key = _new_client_key()
 
     directory = await client.get("/directory")
+    assert directory.status_code == 200
+    directory_payload = directory.json()
+    assert directory_payload["meta"] == {"externalAccountRequired": False}
+    assert directory_payload["keyChange"] == app.state.settings.build_url(
+        "/key-change"
+    )
+    assert directory_payload["revokeCert"] == app.state.settings.build_url(
+        "/revoke-cert"
+    )
+
+
+@pytest.mark.asyncio
+async def test_large_jws_protected_header_is_accepted(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = generate_key("RSA", 2048, private=True)
+    envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps({"contact": []}).encode(),
+        alg="RS256",
+    )
+    assert len(envelope["protected"]) > 512
+
+    response = await client.post(
+        "/new-acct",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+
+    assert response.status_code == 201, response.text
+
+
+@pytest.mark.asyncio
+async def test_key_change_rolls_over_account_key(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    old_key = _new_client_key()
+    new_key = _new_client_key()
+    account_url = await _create_account(client, app, old_key)
+
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        old_key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert order_response.status_code == 201, order_response.text
+
+    response = await _post_key_change(client, app, old_key, new_key, account_url)
+    assert response.status_code == 200, response.text
+    assert not response.content
+
+    old_key_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        old_key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert old_key_response.status_code == 400
+    assert old_key_response.json()["type"].endswith(":malformed")
+
+    new_key_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        new_key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "other.example.test"}]},
+    )
+    assert new_key_response.status_code == 201, new_key_response.text
+
+
+@pytest.mark.asyncio
+async def test_key_change_rejects_existing_account_key(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    first_key = _new_client_key()
+    second_key = _new_client_key()
+    first_account_url = await _create_account(client, app, first_key)
+    second_account_url = await _create_account(client, app, second_key)
+
+    response = await _post_key_change(
+        client,
+        app,
+        first_key,
+        second_key,
+        first_account_url,
+    )
+
+    assert response.status_code == 409
+    assert response.headers["Location"] == second_account_url
+    assert response.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_key_change_rejects_invalid_inner_requests(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    old_key = _new_client_key()
+    new_key = _new_client_key()
+    other_key = _new_client_key()
+    account_url = await _create_account(client, app, old_key)
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        inner_payload={
+            "account": account_url,
+            "oldKey": other_key.as_dict(private=False),
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["type"].endswith(":unauthorized")
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        inner_payload={
+            "account": app.state.settings.build_url("/account/999"),
+            "oldKey": old_key.as_dict(private=False),
+        },
+    )
+    assert response.status_code == 403
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        inner_url=app.state.settings.build_url("/new-order"),
+    )
+    assert response.status_code == 403
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        include_nonce=True,
+    )
+    assert response.status_code == 400
+    assert response.json()["type"].endswith(":malformed")
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        include_kid=True,
+    )
+    assert response.status_code == 400
+    assert response.json()["type"].endswith(":malformed")
+
+    malformed = await _post_as_account(
+        client,
+        app,
+        "/key-change",
+        old_key,
+        account_url,
+        {"not": "a jws"},
+    )
+    assert malformed.status_code == 400
+    assert malformed.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_account_registration_requires_valid_eab_and_supports_only_return_existing(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    hmac_key = _enable_eab(app)
+    key = _new_client_key()
+
+    directory = await client.get("/directory")
     assert directory.json()["meta"] == {"externalAccountRequired": True}
-    assert directory.json()["revokeCert"] == app.state.settings.build_url(
-        "/revokeCert"
+    assert directory.json()["keyChange"] == app.state.settings.build_url(
+        "/key-change"
     )
 
     missing_binding = _signed_request(
         app,
-        "/account",
+        "/new-acct",
         key,
         json.dumps({"contact": []}).encode(),
     )
     missing_response = await client.post(
-        "/account",
+        "/new-acct",
         json=missing_binding,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -816,12 +1077,12 @@ async def test_account_registration_requires_valid_eab_and_supports_only_return_
     account_url = await _create_account_with_eab(client, app, key, hmac_key)
     only_existing = _signed_request(
         app,
-        "/account",
+        "/new-acct",
         key,
         json.dumps({"onlyReturnExisting": True}).encode(),
     )
     existing_response = await client.post(
-        "/account",
+        "/new-acct",
         json=only_existing,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -831,12 +1092,12 @@ async def test_account_registration_requires_valid_eab_and_supports_only_return_
     unknown_key = _new_client_key()
     only_unknown = _signed_request(
         app,
-        "/account",
+        "/new-acct",
         unknown_key,
         json.dumps({"onlyReturnExisting": True}).encode(),
     )
     unknown_response = await client.post(
-        "/account",
+        "/new-acct",
         json=only_unknown,
         headers={"Content-Type": "application/jose+json"},
     )
@@ -865,7 +1126,7 @@ async def test_order_rejects_invalid_identifiers(
     response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": identifiers},
@@ -884,7 +1145,7 @@ async def test_wildcard_order_offers_only_dns_challenge(
     response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": [{"type": "dns", "value": "*.example.test"}]},
@@ -916,7 +1177,7 @@ async def test_dns_challenge_is_verified_once_and_makes_order_ready(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
@@ -979,7 +1240,7 @@ async def test_multi_domain_order_becomes_ready_after_last_authorization(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {
@@ -1059,7 +1320,7 @@ async def test_skip_validation_eab_order_and_certificate_access(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         owner_key,
         owner_url,
         {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
@@ -1127,7 +1388,7 @@ async def test_ca_signing_failure_invalidates_order_and_bad_csr_is_reported(
     order_response = await _post_as_account(
         client,
         app,
-        "/order",
+        "/new-order",
         key,
         account_url,
         {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
@@ -1225,12 +1486,12 @@ async def test_debug_logs_trace_account_creation_without_exposing_jws_secrets(
         contact_value = "mailto:log-secret@example.test"
         envelope = _signed_request(
             app,
-            "/account",
+            "/new-acct",
             key,
             json.dumps({"contact": [contact_value]}).encode(),
         )
         response = await client.post(
-            "/account",
+            "/new-acct",
             json=envelope,
             headers={"Content-Type": "application/jose+json"},
         )

@@ -37,10 +37,17 @@ ACME_ERROR_STATUS_CODES: dict[str, int] = {
 
 
 class AcmeError(Exception):
-    def __init__(self, error_type: str, detail: str, status_code: int | None = None) -> None:
+    def __init__(
+        self,
+        error_type: str,
+        detail: str,
+        status_code: int | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.error_type = error_type
         self.detail = detail
         self.status_code = status_code or ACME_ERROR_STATUS_CODES.get(error_type, 400)
+        self.headers = headers or {}
         super().__init__(detail)
 
 
@@ -57,6 +64,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             media_type="application/problem+json",
+            headers=exc.headers,
             content={
                 "type": f"urn:ietf:params:acme:error:{exc.error_type}",
                 "detail": exc.detail,

@@ -57,6 +57,9 @@ ACME_JWS_REGISTRY = jws.JWSRegistry(
     algorithms=["ES256", "ES384", "ES512", "RS256", "RS384", "RS512", "HS256"],
     strict_check_header=False,
 )
+# RouterOS includes a full RSA JWK in new-account protected headers, which
+# exceeds the joserfc default of 512 bytes.
+ACME_JWS_REGISTRY.max_header_length = 4096
 
 def verify_jws_signature(envelope: dict[str, Any], key: Key) -> dict[str, Any] | None:
     """Verifies the JWS signature of a conversion and returns the decoded payload (or None for POST-as-GET)."""
@@ -79,6 +82,54 @@ def verify_jws_signature(envelope: dict[str, Any], key: Key) -> dict[str, Any] |
         return json.loads(b64url_decode(raw_payload))
     except (ValueError, json.JSONDecodeError) as exc:
         raise AcmeError("malformed", "Invalid JSON in JWS payload") from exc
+
+
+def verify_key_change_inner_jws(
+    envelope: Any,
+    *,
+    expected_url: str,
+) -> tuple[Key, dict[str, Any]]:
+    """Verifies the inner JWS of an account key rollover request (RFC 8555 7.3.5)."""
+    if (
+        not isinstance(envelope, dict)
+        or set(envelope) != {"protected", "payload", "signature"}
+        or not all(
+            isinstance(envelope.get(field), str)
+            for field in ("protected", "payload", "signature")
+        )
+    ):
+        raise AcmeError("malformed", "Inner keyChange JWS must be a flattened JWS")
+
+    try:
+        protected = json.loads(b64url_decode(envelope["protected"]))
+    except (ValueError, json.JSONDecodeError) as exc:
+        raise AcmeError("malformed", "Cannot decode inner keyChange protected header") from exc
+
+    if not isinstance(protected, dict):
+        raise AcmeError("malformed", "Inner keyChange protected header must be a JSON object")
+    if "kid" in protected:
+        raise AcmeError("malformed", "Inner keyChange JWS must not contain 'kid'")
+    if "nonce" in protected:
+        raise AcmeError("malformed", "Inner keyChange JWS must omit 'nonce'")
+    if "jwk" not in protected:
+        raise AcmeError("malformed", "Inner keyChange JWS must contain 'jwk'")
+    if protected.get("url") != expected_url:
+        raise AcmeError("unauthorized", "Inner keyChange JWS url mismatch")
+
+    jwk_dict = protected["jwk"]
+    if not isinstance(jwk_dict, dict):
+        raise AcmeError("badPublicKey", "Inner keyChange 'jwk' must be a JWK object")
+    try:
+        new_key = import_key(jwk_dict)
+    except Exception as exc:
+        raise AcmeError("badPublicKey", f"Unsupported or invalid new account JWK: {exc}") from exc
+    if isinstance(new_key, OctKey):
+        raise AcmeError("badPublicKey", "Symmetric keys are not supported")
+
+    payload = verify_jws_signature(envelope, new_key)
+    if not isinstance(payload, dict):
+        raise AcmeError("malformed", "Inner keyChange payload must be a JSON object")
+    return new_key, payload
 
 
 def verify_eab(

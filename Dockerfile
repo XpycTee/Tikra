@@ -20,4 +20,6 @@ RUN mkdir -p /data \
 
 EXPOSE 8000
 
+HEALTHCHECK CMD [ "curl", "-f", "http://localhost:8000/livez" ]
+
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint"]

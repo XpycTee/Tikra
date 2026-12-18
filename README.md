@@ -96,24 +96,24 @@ Tikra reads configuration from environment variables and `.env` at startup.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `TIKRA_BASE_URL` | Required | Public scheme, host, and optional path prefix for ACME URLs and JWS URL verification |
-| `TIKRA_LISTEN_HOST` | `::` (Docker) | Uvicorn bind address for the container entrypoint. The IPv6 wildcard address also accepts IPv4 when the system enables dual-stack IPv6 sockets |
-| `TIKRA_LISTEN_PORT` | `8000` (Docker) | Uvicorn port for the container entrypoint. Docker Compose publishes the same port on the host |
+| `TIKRA_BASE_URL` | Unset | Required. Public scheme, host, and optional path prefix for ACME URLs and JWS URL verification |
+| `TIKRA_LISTEN_HOST` | `::` | Uvicorn bind address for the Docker container entrypoint. The IPv6 wildcard address also accepts IPv4 when the system enables dual-stack IPv6 sockets |
+| `TIKRA_LISTEN_PORT` | `8000` | Uvicorn port for the Docker container entrypoint. Docker Compose publishes the same port on the host |
 | `TIKRA_PROXY_TRUSTED_HOSTS` | `127.0.0.1,::1` | Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory that contains `tikra.db` |
-| `TIKRA_ALLOWED_DOMAINS` | Empty (allow all) | Comma-separated DNS names or wildcard patterns |
-| `TIKRA_DNS_RESOLVERS` | Empty (system resolvers) | Comma-separated IPv4 or IPv6 DNS resolver addresses |
+| `TIKRA_ALLOWED_DOMAINS` | Empty | Comma-separated DNS names or wildcard patterns. When empty, Tikra allows all DNS names |
+| `TIKRA_DNS_RESOLVERS` | Empty | Comma-separated IPv4 or IPv6 DNS resolver addresses. When empty, Tikra uses the system resolvers |
 | `TIKRA_CERTIFICATE_VALIDITY_DAYS` | `90` | Validity period in days for issued certificates. RouterOS may limit it to the signing CA's remaining validity |
 | `TIKRA_SKIP_VALIDATION` | `false` | Marks authorizations ready immediately and disables challenge checks |
 | `TIKRA_EAB_ENABLED` | `false` | Requires External Account Binding for new accounts |
-| `TIKRA_EAB_KID` | Required when EAB is enabled or skip-validation is true | External Account Binding key identifier |
-| `TIKRA_EAB_HMAC_KEY` | Required when EAB is enabled or skip-validation is true | Base64url-encoded External Account Binding HMAC key |
+| `TIKRA_EAB_KID` | Unset | Required when EAB is enabled or skip-validation is true. External Account Binding key identifier |
+| `TIKRA_EAB_HMAC_KEY` | Unset | Required when EAB is enabled or skip-validation is true. Base64url-encoded External Account Binding HMAC key |
 | `TIKRA_DEBUG` | `false` | Selects the in-memory test CA instead of RouterOS |
 | `TIKRA_CA_PROVIDER` | `routeros` | Certificate signer. Use `routeros` for an existing RouterOS CA. `dummy` is available only in debug mode |
-| `TIKRA_MIKROTIK_URL` | Required with RouterOS provider (the default) | RouterOS HTTPS host URL, optionally ending in `/rest` |
-| `TIKRA_MIKROTIK_USER` | Required with RouterOS provider (the default) | Dedicated RouterOS REST username |
-| `TIKRA_MIKROTIK_PASSWORD` | Required with RouterOS provider (the default) | Password for the RouterOS REST user |
-| `TIKRA_MIKROTIK_SIGNING_CA_NAME` | Required with RouterOS provider (the default) | Name of the CA already installed on RouterOS. RouterOS uses it to sign CSRs after ACME validation |
+| `TIKRA_MIKROTIK_URL` | Unset | Required with the RouterOS provider (the default). RouterOS HTTPS host URL, optionally ending in `/rest` |
+| `TIKRA_MIKROTIK_USER` | Unset | Required with the RouterOS provider (the default). Dedicated RouterOS REST username |
+| `TIKRA_MIKROTIK_PASSWORD` | Unset | Required with the RouterOS provider (the default). Password for the RouterOS REST user |
+| `TIKRA_MIKROTIK_SIGNING_CA_NAME` | Unset | Required with the RouterOS provider (the default). Name of the CA already installed on RouterOS. RouterOS uses it to sign CSRs after ACME validation |
 | `TIKRA_MIKROTIK_TLS_CA_FILE` | Unset | PEM CA certificate or bundle that issued the certificate for RouterOS's HTTPS service. Tikra uses it to verify the REST connection. It is unrelated to the ACME certificate-signing CA. If unset, Tikra uses the system trust store |
 | `TIKRA_MIKROTIK_TLS_VERIFY` | `true` | Whether Tikra verifies the RouterOS HTTPS certificate for REST requests. Set it to `false` only on trusted private or testing networks |
 
@@ -160,9 +160,9 @@ Configure the following objects before starting Tikra with the RouterOS provider
    Tikra container or host in the user's `address` field, so the credentials
    cannot be used from another host:
 
-   > [!WARNING]
-   > Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
-   > password grants full REST access to the CA from any network host.
+> [!WARNING]
+> Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
+> password grants full REST access to the CA from any network host.
 
    ```routeros
    /user/add acme-bot address=CONTAINER_IP name=acme-bot password=... group=tikra

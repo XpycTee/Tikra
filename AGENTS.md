@@ -18,9 +18,10 @@ The application signs certificates through `RouterOSCAProvider` by default, usin
 ## Repository Layout
 
 - `tikra/main.py`: application factory, lifespan setup, middleware, and dependency state.
+- `tikra/server.py` and `tikra/__main__.py`: `python -m tikra` launcher, data-directory validation, multi-address socket binding, and Uvicorn server execution.
 - `tikra/api/routes.py`: ACME endpoints and response serialization.
 - `tikra/api/dependencies.py`: JWS request parsing and account authentication.
-- `tikra/core/`: configuration, CSR validation, security, and ACME exception handling.
+- `tikra/core/`: configuration, listener socket creation, CSR validation, security, and ACME exception handling.
 - `tikra/db/`: SQLAlchemy models and async SQLite session helpers.
 - `tikra/services/`: challenge validation and CA provider implementations.
 - `tests/`: pytest suite; test modules correspond to source areas.
@@ -44,7 +45,13 @@ Configuration is read at application startup from `core/config.py` and `.env`. T
 
 ## Development Workflow
 
-Start the development server with auto-reload:
+Start the configured server:
+
+```bash
+.venv/bin/python -m tikra
+```
+
+`TIKRA_LISTEN_HOST` accepts a comma-separated list of IPv4/IPv6 literals and defaults to `0.0.0.0,::`, bound as separate IPv4 and IPv6-only sockets. For local development with auto-reload and a single address:
 
 ```bash
 .venv/bin/uvicorn tikra.main:app --reload --host 127.0.0.1 --port 8000
@@ -109,13 +116,13 @@ No formatter or linter is currently configured in the repository. Do not introdu
 
 ## Build and Deployment
 
-There is no separate build step or configured CI workflow. Run the ASGI application directly with Uvicorn:
+Run Tikra through the configured launcher:
 
 ```bash
-.venv/bin/uvicorn tikra.main:app --host 0.0.0.0 --port 8000
+.venv/bin/python -m tikra
 ```
 
-`Dockerfile` and `docker-compose.yml` currently exist but are empty. Do not document or assume container deployment commands until they contain an implementation.
+The launcher prefers the `TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT` settings and supports multiple IPv4/IPv6 addresses. The plain Uvicorn CLI remains usable for single-address development or debugging.
 
 ## Security
 

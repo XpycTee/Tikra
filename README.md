@@ -52,14 +52,25 @@ TIKRA_SKIP_VALIDATION=false
 TIKRA_DEBUG=true
 ```
 
-Start the server:
+Start Tikra with the configured listeners:
+
+```bash
+.venv/bin/python -m tikra
+```
+
+`python -m tikra` reads `TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT`, opens all
+requested sockets, and runs Uvicorn with them. It disables Uvicorn's access log
+because Tikra writes its own.
+
+For local development with auto-reload and a single address:
 
 ```bash
 .venv/bin/uvicorn tikra.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-Tikra writes its own correlated access log. `--no-access-log` disables the
-separate Uvicorn access log so requests are not listed twice.
+The plain `uvicorn` CLI can bind only one host. Use `python -m tikra` when
+`TIKRA_LISTEN_HOST` contains multiple addresses or when you need the configured
+dual-stack default listener.
 
 The directory is at `http://localhost:8000/directory`.
 
@@ -80,12 +91,12 @@ docker compose up -d
 docker compose logs -f tikra
 ```
 
-The container listens on `[::]:8000` by default. On systems with dual-stack
-IPv6 sockets, this accepts both IPv6 and IPv4 connections. Set
-`TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT` in `.env` to change the listener.
-Compose also publishes the configured port on the host. Compose sets
-`TIKRA_DATA_DIR=/data` and stores the SQLite database in the persistent
-`tikra-data` volume.
+The container listens on `0.0.0.0:8000` and `[::]:8000` by default. These are
+separate IPv4 and IPv6-only sockets, so both families are accepted without
+depending on the system's dual-stack setting. Set `TIKRA_LISTEN_HOST` and
+`TIKRA_LISTEN_PORT` in `.env` to change the listener. Compose also publishes
+the configured port on the host. Compose sets `TIKRA_DATA_DIR=/data` and stores
+the SQLite database in the persistent `tikra-data` volume.
 
 Stopping the service with `docker compose down` keeps the
 database. Remove the volume only when you intend to delete that data. The image
@@ -103,8 +114,8 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `TIKRA_BASE_URL` | Unset | Required. Public scheme, host, and optional path prefix for ACME URLs and JWS URL verification |
-| `TIKRA_LISTEN_HOST` | `::` | Uvicorn bind address for the Docker container entrypoint. The IPv6 wildcard address also accepts IPv4 when the system enables dual-stack IPv6 sockets |
-| `TIKRA_LISTEN_PORT` | `8000` | Uvicorn port for the Docker container entrypoint. Docker Compose publishes the same port on the host |
+| `TIKRA_LISTEN_HOST` | `0.0.0.0,::` | Comma-separated IPv4/IPv6 addresses for `python -m tikra`. IPv6 brackets are optional. Unset or empty binds separate IPv4 and IPv6-only sockets. An explicit `::` binds IPv6 only |
+| `TIKRA_LISTEN_PORT` | `8000` | Uvicorn port for `python -m tikra` and the Docker container entrypoint. Docker Compose publishes the same port on the host |
 | `TIKRA_PROXY_TRUSTED_HOSTS` | `127.0.0.1,::1` | Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory that contains `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty | Comma-separated DNS names or wildcard patterns. When empty, Tikra allows all DNS names |
@@ -126,6 +137,13 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_LOG_LEVELS` | Empty | Optional comma-separated per-component overrides in `logger=LEVEL` format, for example `tikra.auth=DEBUG,tikra.validation=DEBUG` |
 
 Boolean values use `true` or `false`. List values use commas and ignore surrounding whitespace.
+
+`TIKRA_LISTEN_HOST` accepts a comma-separated list of IPv4 and IPv6 literals,
+for example `0.0.0.0`, `::`, `[::]`,
+`172.16.43.2,fd00:16:43::2`, or
+`127.0.0.1,172.16.43.2,[fd00:16:43::2]`. Hostnames, CIDR networks, and scoped
+IPv6 addresses are rejected. The plain `uvicorn` CLI with `--host` still binds
+only one address; use `python -m tikra` for configured multi-address listeners.
 
 When Tikra is behind a reverse proxy, set `TIKRA_PROXY_TRUSTED_HOSTS` to the
 proxy's source IP address or network (for example, `172.20.0.0/16` for a

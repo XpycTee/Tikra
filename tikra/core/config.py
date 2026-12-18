@@ -21,6 +21,60 @@ def _parse_optional_path(raw_path: str | None) -> Path | None:
     return Path(raw_path)
 
 
+DEFAULT_LISTEN_HOSTS = ("0.0.0.0", "::")
+DEFAULT_LISTEN_PORT = 8000
+
+
+def _normalize_listen_host(raw_host: str) -> str:
+    host = raw_host.strip()
+    if not host:
+        raise ValueError("TIKRA_LISTEN_HOST must not contain empty addresses.")
+
+    if host.startswith("[") or host.endswith("]"):
+        if not (host.startswith("[") and host.endswith("]")) or ":" not in host:
+            raise ValueError(
+                f"Invalid bracketed IPv6 address in TIKRA_LISTEN_HOST: '{host}'"
+            )
+        host = host[1:-1]
+
+    if "%" in host:
+        raise ValueError(
+            "Scoped IPv6 addresses are not supported in TIKRA_LISTEN_HOST: "
+            f"'{raw_host.strip()}'"
+        )
+
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid IP address in TIKRA_LISTEN_HOST: '{raw_host.strip()}'"
+        ) from exc
+
+
+def _parse_listen_hosts(raw_hosts: str | None) -> tuple[str, ...]:
+    if raw_hosts is None or not raw_hosts.strip():
+        return DEFAULT_LISTEN_HOSTS
+
+    hosts: list[str] = []
+    for raw_host in raw_hosts.split(","):
+        host = _normalize_listen_host(raw_host)
+        if host not in hosts:
+            hosts.append(host)
+    return tuple(hosts)
+
+
+def _normalize_listen_hosts(hosts: tuple[str, ...]) -> tuple[str, ...]:
+    if not hosts:
+        raise ValueError("TIKRA_LISTEN_HOST must contain at least one address.")
+
+    normalized: list[str] = []
+    for raw_host in hosts:
+        host = _normalize_listen_host(raw_host)
+        if host not in normalized:
+            normalized.append(host)
+    return tuple(normalized)
+
+
 @dataclass(frozen=True)
 class Settings:
     base_url: ParseResult
@@ -33,6 +87,8 @@ class Settings:
     allowed_domains: tuple[str, ...] = ()
     dns_resolvers: tuple[str, ...] = ()
     proxy_trusted_hosts: tuple[str, ...] = ("127.0.0.1", "::1")
+    listen_hosts: tuple[str, ...] = DEFAULT_LISTEN_HOSTS
+    listen_port: int = DEFAULT_LISTEN_PORT
     debug: bool = False
     ca_provider: str | None = None
     mikrotik_url: str | None = None
@@ -47,9 +103,15 @@ class Settings:
     def __post_init__(self) -> None:
         object.__setattr__(self, "log_level", normalize_log_level(self.log_level))
         object.__setattr__(self, "log_levels", normalize_log_levels(self.log_levels))
+        object.__setattr__(
+            self, "listen_hosts", _normalize_listen_hosts(self.listen_hosts)
+        )
 
         if self.certificate_validity_days < 1:
             raise ValueError("TIKRA_CERTIFICATE_VALIDITY_DAYS must be a positive integer.")
+
+        if not 1 <= self.listen_port <= 65535:
+            raise ValueError("TIKRA_LISTEN_PORT must be between 1 and 65535.")
 
         # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set
         if self.skip_validation and not self.eab_required:
@@ -160,6 +222,8 @@ class Settings:
             proxy_trusted_hosts=_parse_clean_list(
                 env.list("TIKRA_PROXY_TRUSTED_HOSTS", ["127.0.0.1", "::1"])
             ),
+            listen_hosts=_parse_listen_hosts(env.str("TIKRA_LISTEN_HOST", None)),
+            listen_port=env.int("TIKRA_LISTEN_PORT", 8000),
             debug=debug,
             ca_provider="dummy" if debug else configured_ca_provider,
             mikrotik_url=env.str("TIKRA_MIKROTIK_URL", None),

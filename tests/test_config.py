@@ -259,3 +259,126 @@ def test_dummy_provider_requires_debug_mode() -> None:
             base_url=urlparse("https://ra.example.test"),
             ca_provider="dummy",
         )
+
+
+@pytest.mark.parametrize(
+    ("raw_hosts", "expected"),
+    [
+        (None, ("0.0.0.0", "::")),
+        ("", ("0.0.0.0", "::")),
+        ("   ", ("0.0.0.0", "::")),
+        ("0.0.0.0", ("0.0.0.0",)),
+        ("::", ("::",)),
+        ("[::]", ("::",)),
+        ("172.16.43.2,fd00:16:43::2", ("172.16.43.2", "fd00:16:43::2")),
+        (
+            " 127.0.0.1 , 172.16.43.2 , [fd00:16:43::2] ",
+            ("127.0.0.1", "172.16.43.2", "fd00:16:43::2"),
+        ),
+        ("[fd00:16:43::2],fd00:16:43:0::2", ("fd00:16:43::2",)),
+    ],
+)
+def test_from_environment_parses_listen_hosts(
+    monkeypatch: pytest.MonkeyPatch,
+    raw_hosts: str | None,
+    expected: tuple[str, ...],
+) -> None:
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse("https://ra.example.test"),
+        bool=lambda name, default: name == "TIKRA_DEBUG",
+        str=lambda name, default=None: (
+            raw_hosts if name == "TIKRA_LISTEN_HOST" else default
+        ),
+        path=lambda name, default: default,
+        list=lambda name, default: default,
+        int=lambda name, default: default,
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+    settings = Settings.from_environment()
+
+    assert settings.listen_hosts == expected
+    assert settings.listen_port == 8000
+
+
+@pytest.mark.parametrize(
+    "raw_hosts",
+    [
+        "localhost",
+        "192.0.2.999",
+        "[::1",
+        "::1]",
+        "[127.0.0.1]",
+        "127.0.0.1,,::1",
+        "fe80::1%eth0",
+    ],
+)
+def test_settings_reject_invalid_listen_hosts(raw_hosts: str) -> None:
+    with pytest.raises(ValueError, match="TIKRA_LISTEN_HOST"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            listen_hosts=(raw_hosts,),
+            debug=True,
+        )
+
+
+def test_settings_normalize_direct_listen_hosts_and_reject_empty() -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        listen_hosts=("[fd00:16:43::2]", "127.0.0.1", "fd00:16:43:0::2"),
+        debug=True,
+    )
+
+    assert settings.listen_hosts == ("fd00:16:43::2", "127.0.0.1")
+
+    with pytest.raises(ValueError, match="TIKRA_LISTEN_HOST"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            listen_hosts=(),
+            debug=True,
+        )
+
+
+@pytest.mark.parametrize("port", [0, -1, 65536])
+def test_settings_reject_invalid_listen_port(port: int) -> None:
+    with pytest.raises(ValueError, match="TIKRA_LISTEN_PORT"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            listen_port=port,
+            debug=True,
+        )
+
+
+def test_from_environment_rejects_empty_listen_host_item(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse("https://ra.example.test"),
+        bool=lambda name, default: name == "TIKRA_DEBUG",
+        str=lambda name, default=None: (
+            "127.0.0.1,,::1" if name == "TIKRA_LISTEN_HOST" else default
+        ),
+        path=lambda name, default: default,
+        list=lambda name, default: default,
+        int=lambda name, default: default,
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+    with pytest.raises(ValueError, match="TIKRA_LISTEN_HOST"):
+        Settings.from_environment()
+
+
+def test_from_environment_reads_listen_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse("https://ra.example.test"),
+        bool=lambda name, default: name == "TIKRA_DEBUG",
+        str=lambda name, default=None: default,
+        path=lambda name, default: default,
+        list=lambda name, default: default,
+        int=lambda name, default: 9001 if name == "TIKRA_LISTEN_PORT" else default,
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+    settings = Settings.from_environment()
+
+    assert settings.listen_port == 9001

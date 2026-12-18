@@ -55,6 +55,91 @@ async def test_application_lifespan_and_nonce_middleware(
 
 
 @pytest.mark.asyncio
+async def test_livez_and_readyz_endpoints(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        data_dir=tmp_path,
+        debug=True,
+    )
+    monkeypatch.setattr(
+        Settings,
+        "from_environment",
+        classmethod(lambda cls: settings),
+    )
+    main_module = importlib.import_module("tikra.main")
+    app = main_module.create_app()
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="https://ra.example.test",
+        ) as client:
+            livez_response = await client.get("/livez")
+            readyz_response = await client.get("/readyz")
+
+    assert livez_response.status_code == 200
+    assert livez_response.headers["content-type"] == "application/json"
+    assert livez_response.headers["cache-control"] == "no-store"
+    assert livez_response.json() == {"status": "ok"}
+
+    assert readyz_response.status_code == 200
+    assert readyz_response.headers["content-type"] == "application/health+json"
+    assert readyz_response.headers["cache-control"] == "no-store"
+    assert readyz_response.json() == {
+        "status": "pass",
+        "checks": {"mikrotik": {"status": "pass"}},
+    }
+
+
+@pytest.mark.asyncio
+async def test_readyz_returns_503_when_routeros_is_unreachable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        data_dir=tmp_path,
+        ca_provider="routeros",
+        mikrotik_url="https://router.example.test",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_signing_ca_name="MyRootCA",
+    )
+    monkeypatch.setattr(
+        Settings,
+        "from_environment",
+        classmethod(lambda cls: settings),
+    )
+    main_module = importlib.import_module("tikra.main")
+    app = main_module.create_app()
+
+    async def unhealthy() -> tuple[bool, str | None]:
+        return False, "connection refused"
+
+    monkeypatch.setattr(app.state.ca_provider, "check_health", unhealthy)
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="https://ra.example.test",
+        ) as client:
+            response = await client.get("/readyz")
+
+    assert response.status_code == 503
+    assert response.headers["content-type"] == "application/health+json"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "status": "fail",
+        "checks": {
+            "mikrotik": {"status": "fail", "output": "connection refused"},
+        },
+    }
+
+
+@pytest.mark.asyncio
 async def test_application_uses_forwarded_client_ip_only_from_trusted_proxy(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

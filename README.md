@@ -329,6 +329,45 @@ this feature by CN.
 | `POST` | `/order/{order_id}/finalize` | Validate CSR and issue certificate |
 | `POST` | `/cert/{order_id}` | Download certificate chain |
 | `POST` | `/revoke-cert` | Revoke a certificate |
+| `GET` | `/livez` | Process liveness check |
+| `GET` | `/readyz` | Readiness check, including RouterOS connectivity |
+
+## Health checks
+
+`GET /livez` returns `200 OK` with `application/json` when the process is
+running:
+
+```json
+{"status": "ok"}
+```
+
+`GET /readyz` checks connectivity and authentication against RouterOS with
+`GET /system/resource` and returns `application/health+json`. When RouterOS is
+reachable, the response is `200 OK`:
+
+```json
+{
+  "status": "pass",
+  "checks": {
+    "mikrotik": {"status": "pass"}
+  }
+}
+```
+
+When the check fails, the response is `503 Service Unavailable`:
+
+```json
+{
+  "status": "fail",
+  "checks": {
+    "mikrotik": {"status": "fail", "output": "connection refused"}
+  }
+}
+```
+
+In debug mode with the dummy CA provider, the `mikrotik` check always passes.
+Both endpoints send `Cache-Control: no-store`. Like all responses, they also
+include a `Replay-Nonce` header and an `X-Request-ID` header.
 
 ## Validation modes
 

@@ -10,7 +10,9 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
+from joserfc.jwk import import_key
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -24,7 +26,11 @@ from tikra.services.checker import is_domain_allowed, verify_dns01, verify_http0
 from tikra.core.exceptions import AcmeError
 from tikra.core.config import Settings
 from tikra.core.logging import log_event
-from tikra.core.security import b64url_decode, verify_eab
+from tikra.core.security import (
+    b64url_decode,
+    verify_eab,
+    verify_key_change_inner_jws,
+)
 from tikra.core.csr import parse_and_validate_csr
 from tikra.db.models import Account, Authorization, Challenge, Order
 from tikra.db.session import get_session
@@ -47,12 +53,11 @@ async def get_directory(request: Request) -> dict:
         "newAccount": settings.build_url("/account"),
         "newOrder": settings.build_url("/order"),
         "revokeCert": settings.build_url("/revokeCert"),
+        "keyChange": settings.build_url("/keyChange"),
+        "meta": {
+            "externalAccountRequired": settings.eab_required,
+        },
     }
-
-    if settings.eab_required:
-        payload["meta"] = {
-            "externalAccountRequired": True,
-        }
 
     return payload
 
@@ -165,6 +170,85 @@ async def post_account(
             "orders": settings.build_url(f"/account/{account.id}/orders"),
         },
     )
+
+
+@router.post("/keyChange")
+async def key_change(
+    request: Request,
+    jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Roll over the account key (RFC 8555 Section 7.3.5)."""
+    settings = request.app.state.settings
+    account = jws_req.account
+    if account is None:
+        raise AcmeError("accountDoesNotExist", "Account not found or inactive")
+
+    expected_url = settings.build_url("/keyChange")
+    if not isinstance(jws_req.payload, dict):
+        raise AcmeError("malformed", "Inner keyChange JWS must be a flattened JWS")
+    new_key, key_change_payload = verify_key_change_inner_jws(
+        jws_req.payload,
+        expected_url=expected_url,
+    )
+
+    account_url = jws_req.protected_header.get("kid") if jws_req.protected_header else None
+    if key_change_payload.get("account") != account_url:
+        raise AcmeError("unauthorized", "keyChange account does not match the request account")
+
+    old_key_jwk = key_change_payload.get("oldKey")
+    if not isinstance(old_key_jwk, dict):
+        raise AcmeError("malformed", "keyChange 'oldKey' must be a JWK object")
+    try:
+        old_key = import_key(old_key_jwk)
+    except Exception as exc:
+        raise AcmeError("malformed", f"Invalid 'oldKey' JWK: {exc}") from exc
+    current_key = import_key(json.loads(account.jwk_json))
+    if old_key.thumbprint() != current_key.thumbprint():
+        raise AcmeError("unauthorized", "keyChange 'oldKey' does not match the account key")
+
+    new_key_public = new_key.as_dict(private=False)
+    new_thumbprint = new_key.thumbprint()
+
+    existing = await session.scalar(
+        select(Account).where(Account.jwk_thumbprint == new_thumbprint)
+    )
+    if existing is not None:
+        raise AcmeError(
+            "malformed",
+            "New account key is already associated with an account",
+            status_code=409,
+            headers={"Location": settings.build_url(f"/account/{existing.id}")},
+        )
+
+    account.jwk_json = json.dumps(new_key_public)
+    account.jwk_thumbprint = new_thumbprint
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        existing = await session.scalar(
+            select(Account).where(Account.jwk_thumbprint == new_thumbprint)
+        )
+        raise AcmeError(
+            "malformed",
+            "New account key is already associated with an account",
+            status_code=409,
+            headers=(
+                {"Location": settings.build_url(f"/account/{existing.id}")}
+                if existing is not None
+                else None
+            ),
+        ) from exc
+
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.account.key_changed",
+        account_id=account.id,
+        status=account.status,
+    )
+    return Response(status_code=200)
 
 
 def _format_ts(dt: datetime) -> str:

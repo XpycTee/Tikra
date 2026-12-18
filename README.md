@@ -1,6 +1,6 @@
 # Tikra
 
-Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It implements the core ACME v2 flow for account registration, orders, authorizations, challenge validation, CSR finalization, and certificate download.
+Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It implements the core ACME v2 flow for account registration, orders, authorizations, challenge validation, CSR finalization, certificate download, and account key rollover.
 
 > [!WARNING]
 > Tikra signs certificates through the configured RouterOS CA by default. You
@@ -11,14 +11,17 @@ Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It i
 
 ## Features
 
-- ACME v2 directory, nonce, account, order, authorization, challenge, certificate, and revoke endpoints
+- ACME v2 directory, nonce, account, order, authorization, challenge, certificate, revoke, and keyChange endpoints
 - JWS/JWK authentication with Replay-Nonce protection
+- Account key rollover with signatures by both the old and new keys
+- Directory metadata with `externalAccountRequired`
 - Optional EAB verification for account registration
 - `http-01` and `dns-01` domain ownership checks
 - Optional DNS name allowlisting, including wildcard patterns
 - Async SQLite storage with WAL and foreign-key enforcement
 - CSR signature and DNS SAN validation
 - ACME-compatible problem responses
+- RouterOS built-in ACME client compatibility
 
 ## Getting started
 
@@ -276,14 +279,15 @@ store. Tikra removes its temporary CSR and exported files.
 
 Tikra implements this flow:
 
-1. `GET /directory` describes the nonce, account, order, and revocation endpoints.
+1. `GET /directory` describes the nonce, account, order, revocation, and `keyChange` endpoints, plus directory metadata.
 2. `HEAD` or `GET /nonce` issues a fresh Replay-Nonce.
 3. `POST /account` creates or retrieves an account.
-4. `POST /order` creates a pending order and authorization challenges.
-5. `POST /challenge/{challenge_id}` performs `http-01` or `dns-01` validation.
-6. `POST /order/{order_id}/finalize` validates the CSR and requests certificate issuance.
-7. `POST /cert/{order_id}` downloads the PEM certificate chain.
-8. `POST /revokeCert` revokes a certificate issued by Tikra.
+4. `POST /keyChange` rolls over the account key.
+5. `POST /order` creates a pending order and authorization challenges.
+6. `POST /challenge/{challenge_id}` performs `http-01` or `dns-01` validation.
+7. `POST /order/{order_id}/finalize` validates the CSR and requests certificate issuance.
+8. `POST /cert/{order_id}` downloads the PEM certificate chain.
+9. `POST /revokeCert` revokes a certificate issued by Tikra.
 
 ACME POST operations use JWS. New-account requests carry a `jwk`, and most later
 requests carry an account `kid`. Revocation accepts either the issuing
@@ -291,10 +295,19 @@ account's `kid` or a `jwk` matching the certificate's public key. The payload
 contains the base64url-encoded DER certificate and may include a revocation
 `reason` from RFC 5280.
 
-A successful request returns an empty `200` response.
-Repeating a successful request returns `alreadyRevoked`. Tikra treats the reason
-as an advisory hint. RouterOS's `issued-revoke` operation does not accept a
-reason value.
+The directory always includes `meta.externalAccountRequired` with the value
+matching the EAB configuration. The `/keyChange` endpoint implements RFC 8555
+Section 7.3.5: the outer JWS is signed with the current account key, and the
+inner JWS is signed with the new key. The request must match the account URL
+and current account key. On success, the account ID, orders, and authorizations
+remain intact, and the old account key can no longer authenticate requests. If
+the new key already belongs to another account, Tikra returns `409 Conflict`
+with that account's URL in the `Location` header.
+
+A successful key rollover returns an empty `200` response. A successful
+revocation also returns an empty `200` response; repeating it returns
+`alreadyRevoked`. Tikra treats the revocation reason as an advisory hint.
+RouterOS's `issued-revoke` operation does not accept a reason value.
 
 After signing, Tikra matches the new RouterOS certificate to its CSR and sets
 its name to `tikra-{order_id}-{first_domain}`. To revoke a certificate, Tikra
@@ -308,6 +321,7 @@ this feature by CN.
 | `GET` | `/directory` | Directory resource |
 | `HEAD`, `GET` | `/nonce` | Replay-Nonce |
 | `POST` | `/account` | Create or retrieve an account |
+| `POST` | `/keyChange` | Roll over the account key |
 | `POST` | `/order` | Create an order |
 | `POST` | `/order/{order_id}` | POST-as-GET order status |
 | `POST` | `/authz/{authz_id}` | POST-as-GET authorization |

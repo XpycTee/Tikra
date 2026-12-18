@@ -87,9 +87,10 @@ def _signed_request(
     payload: bytes,
     *,
     account_url: str | None = None,
+    alg: str = "ES256",
 ) -> dict[str, str]:
     protected: dict[str, object] = {
-        "alg": "ES256",
+        "alg": alg,
         "url": app.state.settings.build_url(path),
         "nonce": app.state.nonce_manager.generate(),
     }
@@ -102,8 +103,75 @@ def _signed_request(
         {"protected": protected},
         payload,
         key,
+        algorithms=[alg],
+        registry=ACME_JWS_REGISTRY,
+    )
+
+
+def _signed_key_change_inner_jws(
+    app: FastAPI,
+    new_key: ECKey,
+    payload: dict[str, object],
+    *,
+    url: str | None = None,
+    include_nonce: bool = False,
+    include_kid: bool = False,
+) -> dict[str, str]:
+    protected: dict[str, object] = {
+        "alg": "ES256",
+        "jwk": new_key.as_dict(private=False),
+        "url": url or app.state.settings.build_url("/keyChange"),
+    }
+    if include_nonce:
+        protected["nonce"] = app.state.nonce_manager.generate()
+    if include_kid:
+        protected["kid"] = app.state.settings.build_url("/account/1")
+
+    return jws.serialize_json(
+        {"protected": protected},
+        json.dumps(payload).encode(),
+        new_key,
         algorithms=["ES256"],
         registry=ACME_JWS_REGISTRY,
+    )
+
+
+async def _post_key_change(
+    client: AsyncClient,
+    app: FastAPI,
+    old_key: ECKey,
+    new_key: ECKey,
+    account_url: str,
+    *,
+    inner_payload: dict[str, object] | None = None,
+    inner_url: str | None = None,
+    include_nonce: bool = False,
+    include_kid: bool = False,
+) -> httpx.Response:
+    inner = _signed_key_change_inner_jws(
+        app,
+        new_key,
+        inner_payload
+        if inner_payload is not None
+        else {
+            "account": account_url,
+            "oldKey": old_key.as_dict(private=False),
+        },
+        url=inner_url,
+        include_nonce=include_nonce,
+        include_kid=include_kid,
+    )
+    envelope = _signed_request(
+        app,
+        "/keyChange",
+        old_key,
+        json.dumps(inner).encode(),
+        account_url=account_url,
+    )
+    return await client.post(
+        "/keyChange",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
     )
 
 
@@ -795,9 +863,202 @@ async def test_account_registration_requires_valid_eab_and_supports_only_return_
     key = _new_client_key()
 
     directory = await client.get("/directory")
-    assert directory.json()["meta"] == {"externalAccountRequired": True}
-    assert directory.json()["revokeCert"] == app.state.settings.build_url(
+    assert directory.status_code == 200
+    directory_payload = directory.json()
+    assert directory_payload["meta"] == {"externalAccountRequired": False}
+    assert directory_payload["keyChange"] == app.state.settings.build_url(
+        "/keyChange"
+    )
+    assert directory_payload["revokeCert"] == app.state.settings.build_url(
         "/revokeCert"
+    )
+
+
+@pytest.mark.asyncio
+async def test_large_jws_protected_header_is_accepted(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = generate_key("RSA", 2048, private=True)
+    envelope = _signed_request(
+        app,
+        "/account",
+        key,
+        json.dumps({"contact": []}).encode(),
+        alg="RS256",
+    )
+    assert len(envelope["protected"]) > 512
+
+    response = await client.post(
+        "/account",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+
+    assert response.status_code == 201, response.text
+
+
+@pytest.mark.asyncio
+async def test_key_change_rolls_over_account_key(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    old_key = _new_client_key()
+    new_key = _new_client_key()
+    account_url = await _create_account(client, app, old_key)
+
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        old_key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert order_response.status_code == 201, order_response.text
+
+    response = await _post_key_change(client, app, old_key, new_key, account_url)
+    assert response.status_code == 200, response.text
+    assert not response.content
+
+    old_key_response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        old_key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert old_key_response.status_code == 400
+    assert old_key_response.json()["type"].endswith(":malformed")
+
+    new_key_response = await _post_as_account(
+        client,
+        app,
+        "/order",
+        new_key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "other.example.test"}]},
+    )
+    assert new_key_response.status_code == 201, new_key_response.text
+
+
+@pytest.mark.asyncio
+async def test_key_change_rejects_existing_account_key(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    first_key = _new_client_key()
+    second_key = _new_client_key()
+    first_account_url = await _create_account(client, app, first_key)
+    second_account_url = await _create_account(client, app, second_key)
+
+    response = await _post_key_change(
+        client,
+        app,
+        first_key,
+        second_key,
+        first_account_url,
+    )
+
+    assert response.status_code == 409
+    assert response.headers["Location"] == second_account_url
+    assert response.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_key_change_rejects_invalid_inner_requests(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    old_key = _new_client_key()
+    new_key = _new_client_key()
+    other_key = _new_client_key()
+    account_url = await _create_account(client, app, old_key)
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        inner_payload={
+            "account": account_url,
+            "oldKey": other_key.as_dict(private=False),
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["type"].endswith(":unauthorized")
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        inner_payload={
+            "account": app.state.settings.build_url("/account/999"),
+            "oldKey": old_key.as_dict(private=False),
+        },
+    )
+    assert response.status_code == 403
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        inner_url=app.state.settings.build_url("/order"),
+    )
+    assert response.status_code == 403
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        include_nonce=True,
+    )
+    assert response.status_code == 400
+    assert response.json()["type"].endswith(":malformed")
+
+    response = await _post_key_change(
+        client,
+        app,
+        old_key,
+        new_key,
+        account_url,
+        include_kid=True,
+    )
+    assert response.status_code == 400
+    assert response.json()["type"].endswith(":malformed")
+
+    malformed = await _post_as_account(
+        client,
+        app,
+        "/keyChange",
+        old_key,
+        account_url,
+        {"not": "a jws"},
+    )
+    assert malformed.status_code == 400
+    assert malformed.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_account_registration_requires_valid_eab_and_supports_only_return_existing(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    hmac_key = _enable_eab(app)
+    key = _new_client_key()
+
+    directory = await client.get("/directory")
+    assert directory.json()["meta"] == {"externalAccountRequired": True}
+    assert directory.json()["keyChange"] == app.state.settings.build_url(
+        "/keyChange"
     )
 
     missing_binding = _signed_request(

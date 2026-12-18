@@ -8,6 +8,11 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from tikra.api.routes import router 
 from tikra.core.config import Settings
 from tikra.core.exceptions import register_exception_handlers
+from tikra.core.logging import (
+    configure_logging,
+    log_event,
+    request_logging_middleware,
+)
 from tikra.core.security import NonceManager
 from tikra.db.session import create_db_engine, init_db
 from tikra.services.mikrotik import DummyCAProvider, RouterOSCAProvider
@@ -15,19 +20,44 @@ from tikra.services.mikrotik import DummyCAProvider, RouterOSCAProvider
 
 def create_app() -> FastAPI:
     settings = Settings.from_environment()
+    configure_logging(settings.log_level, settings.log_levels)
+    logger = logging.getLogger("tikra.app")
     engine = create_db_engine(settings.data_dir / "tikra.db")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if settings.base_url.scheme == "http" and not settings.debug:
-            logging.getLogger(__name__).warning(
-                "TIKRA_BASE_URL uses plain HTTP. RFC 8555 requires HTTPS in "
-                "production (use a reverse proxy with TLS termination)."
+            log_event(
+                logger,
+                logging.WARNING,
+                "app.insecure_base_url",
+                detail=(
+                    "TIKRA_BASE_URL uses plain HTTP. RFC 8555 requires HTTPS in "
+                    "production (use a reverse proxy with TLS termination)."
+                ),
             )
+        if settings.skip_validation:
+            log_event(
+                logger,
+                logging.WARNING,
+                "app.validation_skipped",
+                detail="TIKRA_SKIP_VALIDATION is enabled; domain validation is bypassed.",
+            )
+        log_event(
+            logger,
+            logging.INFO,
+            "app.starting",
+            ca_provider=settings.ca_provider,
+            validation="skipped" if settings.skip_validation else "enabled",
+            eab_required=settings.eab_required,
+            allowed_domains_count=len(settings.allowed_domains),
+        )
         await init_db(engine)
+        log_event(logger, logging.INFO, "app.ready", ca_provider=settings.ca_provider)
         yield
         await engine.dispose()
+        log_event(logger, logging.INFO, "app.stopped", ca_provider=settings.ca_provider)
 
     app = FastAPI(
         title="Tikra: Lightweight ACME Registration Authority",
@@ -55,6 +85,10 @@ def create_app() -> FastAPI:
             response.headers["Replay-Nonce"] = request.app.state.nonce_manager.generate()
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        return await request_logging_middleware(request, call_next)
 
     app.include_router(router)
     return app

@@ -1,5 +1,11 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+
+from tikra.core.logging import log_event
+
+logger = logging.getLogger("tikra.http")
 
 # Маппинг стандартных типов ошибок RFC 8555 на HTTP-статусы
 ACME_ERROR_STATUS_CODES: dict[str, int] = {
@@ -41,6 +47,13 @@ class AcmeError(Exception):
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AcmeError)
     async def acme_error_handler(request: Request, exc: AcmeError) -> JSONResponse:
+        log_event(
+            logger,
+            logging.ERROR if exc.status_code >= 500 else logging.INFO,
+            "http.acme_error",
+            error_type=exc.error_type,
+            status=exc.status_code,
+        )
         return JSONResponse(
             status_code=exc.status_code,
             media_type="application/problem+json",

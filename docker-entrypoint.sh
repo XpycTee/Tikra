@@ -22,4 +22,5 @@ PY
 exec uvicorn tikra.main:app \
     --host "${TIKRA_LISTEN_HOST:-::}" \
     --port "${TIKRA_LISTEN_PORT:-8000}" \
+    --no-access-log \
     "$@"

@@ -42,8 +42,10 @@ async def test_application_lifespan_and_nonce_middleware(
         assert nonce_response.status_code == 204
         assert nonce_response.headers["Replay-Nonce"]
         assert nonce_response.headers["Cache-Control"] == "no-store"
+        assert nonce_response.headers["X-Request-ID"]
         assert head_nonce_response.status_code == 200
         assert head_nonce_response.headers["Replay-Nonce"]
+        assert head_nonce_response.headers["X-Request-ID"]
         assert directory_response.status_code == 200
         assert directory_response.json()["newNonce"] == (
             "https://ra.example.test/acme/nonce"

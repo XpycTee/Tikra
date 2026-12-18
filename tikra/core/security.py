@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import secrets
 import time
 from typing import Any
@@ -10,6 +11,9 @@ from joserfc.jwk import Key, OctKey, import_key
 from joserfc.registry import HeaderParameter
 
 from tikra.core.exceptions import AcmeError
+from tikra.core.logging import log_event
+
+logger = logging.getLogger("tikra.auth")
 
 class NonceManager:
     def __init__(self, ttl_seconds: int = 3600, max_size: int = 10_000) -> None:
@@ -86,36 +90,54 @@ def verify_eab(
 ) -> None:
     """Checks External Account Binding (RFC 8555 Section 7.3.4)."""
     if not isinstance(eab_envelope, dict) or "protected" not in eab_envelope:
+        log_event(logger, logging.DEBUG, "auth.eab.format", result="failed")
         raise AcmeError("malformed", "Invalid externalAccountBinding format")
+    log_event(logger, logging.DEBUG, "auth.eab.format", result="ok")
 
     try:
         eab_protected = json.loads(b64url_decode(eab_envelope["protected"]))
     except Exception as exc:
+        log_event(logger, logging.DEBUG, "auth.eab.protected", result="failed")
         raise AcmeError("malformed", "Invalid EAB protected header") from exc
+    log_event(logger, logging.DEBUG, "auth.eab.protected", result="ok")
 
     if eab_protected.get("alg") != "HS256":
+        log_event(logger, logging.DEBUG, "auth.eab.algorithm", result="failed")
         raise AcmeError("badSignatureAlgorithm", "EAB must use HS256")
+    log_event(logger, logging.DEBUG, "auth.eab.algorithm", result="ok")
 
     if eab_protected.get("kid") != expected_kid:
+        log_event(logger, logging.DEBUG, "auth.eab.kid", result="failed")
         raise AcmeError("unauthorized", "Unknown EAB key identifier")
+    log_event(logger, logging.DEBUG, "auth.eab.kid", result="ok")
 
     if eab_protected.get("url") != expected_url:
+        log_event(logger, logging.DEBUG, "auth.eab.url", result="failed")
         raise AcmeError("unauthorized", "EAB url mismatch")
+    log_event(logger, logging.DEBUG, "auth.eab.url", result="ok")
 
     try:
         hmac_key = OctKey.import_key(b64url_decode(hmac_key_b64))
         eab_payload = verify_jws_signature(eab_envelope, hmac_key)
     except AcmeError as exc:
+        log_event(logger, logging.DEBUG, "auth.eab.signature", result="failed")
         raise AcmeError("unauthorized", f"EAB verification failed: {exc.detail}") from exc
+    log_event(logger, logging.DEBUG, "auth.eab.signature", result="ok")
 
     if not isinstance(eab_payload, dict):
+        log_event(logger, logging.DEBUG, "auth.eab.payload", result="failed")
         raise AcmeError("malformed", "EAB payload must contain client JWK")
+    log_event(logger, logging.DEBUG, "auth.eab.payload", result="ok")
 
     # We are checking that the EAB is signed with exactly the same public key with which the client is registered.
     try:
         embedded_key = import_key(eab_payload)
     except Exception as exc:
+        log_event(logger, logging.DEBUG, "auth.eab.jwk", result="failed")
         raise AcmeError("malformed", "Invalid JWK inside EAB payload") from exc
+    log_event(logger, logging.DEBUG, "auth.eab.jwk", result="ok")
 
     if embedded_key.thumbprint() != client_jwk_thumbprint:
+        log_event(logger, logging.DEBUG, "auth.eab.jwk_match", result="failed")
         raise AcmeError("unauthorized", "EAB JWK does not match account JWK")
+    log_event(logger, logging.DEBUG, "auth.eab.jwk_match", result="ok")

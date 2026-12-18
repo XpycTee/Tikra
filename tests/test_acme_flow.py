@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import base64
 from datetime import datetime, timedelta, timezone
 import json
+import logging
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -22,6 +23,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from tikra.api.routes import router
 from tikra.core.config import Settings
 from tikra.core.exceptions import AcmeError, register_exception_handlers
+from tikra.core.logging import (
+    KeyValueFormatter,
+    configure_logging,
+    request_logging_middleware,
+)
 from tikra.core.security import ACME_JWS_REGISTRY, NonceManager
 from tikra.db.models import Account, Order
 from tikra.db.session import create_db_engine, init_db
@@ -51,6 +57,11 @@ async def acme_client(tmp_path: Path) -> tuple[AsyncClient, FastAPI]:
     app.state.session_factory = session_factory
     app.state.ca_provider = DummyCAProvider()
     register_exception_handlers(app)
+
+    @app.middleware("http")
+    async def log_requests(request, call_next):
+        return await request_logging_middleware(request, call_next)
+
     app.include_router(router)
 
     async with app.router.lifespan_context(app):
@@ -1189,3 +1200,93 @@ async def test_ca_signing_failure_invalidates_order_and_bad_csr_is_reported(
         account_url,
     )
     assert certificate.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_debug_logs_trace_account_creation_without_exposing_jws_secrets(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    configure_logging("DEBUG")
+    logger = logging.getLogger("tikra")
+
+    class RecordingHandler(logging.Handler):
+        def __init__(self) -> None:
+            super().__init__()
+            self.records: list[logging.LogRecord] = []
+
+        def emit(self, record: logging.LogRecord) -> None:
+            self.records.append(record)
+
+    handler = RecordingHandler()
+    logger.addHandler(handler)
+    try:
+        key = _new_client_key()
+        contact_value = "mailto:log-secret@example.test"
+        envelope = _signed_request(
+            app,
+            "/account",
+            key,
+            json.dumps({"contact": [contact_value]}).encode(),
+        )
+        response = await client.post(
+            "/account",
+            json=envelope,
+            headers={"Content-Type": "application/jose+json"},
+        )
+    finally:
+        logger.removeHandler(handler)
+        configure_logging("INFO")
+
+    assert response.status_code == 201, response.text
+    request_id = response.headers["X-Request-ID"]
+    lines = [KeyValueFormatter().format(record) for record in handler.records]
+    joined = "\n".join(lines)
+
+    expected_events = [
+        "auth.content_type",
+        "auth.envelope.json",
+        "auth.envelope.fields",
+        "auth.jws.protected",
+        "auth.jws.url",
+        "auth.jws.nonce",
+        "auth.header.mode",
+        "auth.jwk.import",
+        "auth.signature",
+        "auth.result",
+        "acme.account.created",
+        "http.request",
+    ]
+    cursor = 0
+    for event in expected_events:
+        for index in range(cursor, len(lines)):
+            if f"event={event} " in lines[index]:
+                assert f"request_id={request_id}" in lines[index]
+                cursor = index + 1
+                break
+        else:
+            pytest.fail(f"Missing ordered log event {event} in:\n{joined}")
+
+    assert "event=auth.result " in joined
+    assert "result=ok" in joined
+    assert "event=acme.account.created " in joined
+    assert "status=201" in joined
+
+    protected_b64 = envelope["protected"]
+    protected = json.loads(
+        base64.urlsafe_b64decode(
+            protected_b64 + "=" * (-len(protected_b64) % 4)
+        )
+    )
+    secrets = [
+        protected_b64,
+        envelope["payload"],
+        envelope["signature"],
+        protected["nonce"],
+        protected["jwk"]["x"],
+        protected["jwk"]["y"],
+        key.as_dict(private=True)["d"],
+        contact_value,
+    ]
+    for secret in secrets:
+        assert secret not in joined

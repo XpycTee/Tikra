@@ -102,6 +102,8 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
         "TIKRA_DNS_RESOLVERS": [" 192.0.2.53 ", ""],
         "TIKRA_PROXY_TRUSTED_HOSTS": [" 192.0.2.10 ", "192.0.2.0/24"],
         "TIKRA_CERTIFICATE_VALIDITY_DAYS": 30,
+        "TIKRA_LOG_LEVEL": "debug",
+        "TIKRA_LOG_LEVELS": "tikra.auth=INFO, tikra.validation=DEBUG",
     }
     stub_env = SimpleNamespace(
         url=lambda name: urlparse("https://ra.example.test"),
@@ -122,6 +124,11 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
     assert settings.proxy_trusted_hosts == ("192.0.2.10", "192.0.2.0/24")
     assert settings.data_dir == Path("/tmp/tikra-test-data")
     assert settings.certificate_validity_days == 30
+    assert settings.log_level == "DEBUG"
+    assert settings.log_levels == (
+        ("tikra.auth", "INFO"),
+        ("tikra.validation", "DEBUG"),
+    )
 
 
 def test_routeros_provider_requires_complete_https_configuration() -> None:

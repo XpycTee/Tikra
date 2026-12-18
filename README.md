@@ -52,8 +52,11 @@ TIKRA_DEBUG=true
 Start the server:
 
 ```bash
-.venv/bin/uvicorn tikra.main:app --reload --host 127.0.0.1 --port 8000
+.venv/bin/uvicorn tikra.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log
 ```
+
+Tikra writes its own correlated access log. `--no-access-log` disables the
+separate Uvicorn access log so requests are not listed twice.
 
 The directory is at `http://localhost:8000/directory`.
 
@@ -116,6 +119,8 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_MIKROTIK_SIGNING_CA_NAME` | Unset | Required with the RouterOS provider (the default). Name of the CA already installed on RouterOS. RouterOS uses it to sign CSRs after ACME validation |
 | `TIKRA_MIKROTIK_TLS_CA_FILE` | Unset | PEM CA certificate or bundle that issued the certificate for RouterOS's HTTPS service. Tikra uses it to verify the REST connection. It is unrelated to the ACME certificate-signing CA. If unset, Tikra uses the system trust store |
 | `TIKRA_MIKROTIK_TLS_VERIFY` | `true` | Whether Tikra verifies the RouterOS HTTPS certificate for REST requests. Set it to `false` only on trusted private or testing networks |
+| `TIKRA_LOG_LEVEL` | `INFO` | Base log level for Tikra: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` |
+| `TIKRA_LOG_LEVELS` | Empty | Optional comma-separated per-component overrides in `logger=LEVEL` format, for example `tikra.auth=DEBUG,tikra.validation=DEBUG` |
 
 Boolean values use `true` or `false`. List values use commas and ignore surrounding whitespace.
 
@@ -135,6 +140,59 @@ hostname, return `403` or `404` rather than redirecting to HTTPS.
 > When `TIKRA_SKIP_VALIDATION=true`, Tikra automatically requires EAB and keeps domain allowlisting active. Use skip-validation mode only for trusted testing.
 
 Keep `.env` out of source control. Git ignores it, and the file may contain EAB secrets.
+
+## Logging
+
+Tikra writes logs to standard error. The container and service manager collect
+and rotate them; Tikra does not create log files. Each line has a UTC timestamp,
+level, logger name, request ID, and `key=value` fields. Every HTTP response has
+an `X-Request-ID` header. Use that ID to follow one request from the access log
+through JWS authentication, challenge validation, business state changes, and
+CA signing. Tikra generates the ID itself and ignores client-supplied values.
+
+Use `TIKRA_LOG_LEVEL` for the default verbosity and `TIKRA_LOG_LEVELS` to enable
+details for selected components without enabling DEBUG everywhere. Logging
+configuration is separate from `TIKRA_DEBUG`, so diagnostic logging does not
+select the test CA or weaken validation.
+
+| Logger | Contents |
+| --- | --- |
+| `tikra.http` | Access log, ACME error type, and per-request `X-Request-ID` correlation |
+| `tikra.auth` | JWS envelope, protected header, URL, nonce, account lookup, signature, and EAB checks |
+| `tikra.validation` | Domain allowlist decision, HTTP-01 and DNS-01 checks, outcome, and duration |
+| `tikra.acme` | Account, order, authorization, challenge, certificate issuance, download, and revocation events |
+| `tikra.ca` | CA signing and RouterOS REST call results and durations |
+| `tikra.app` | Startup, shutdown, and warnings for unsafe configuration |
+
+Typical levels:
+
+- `ERROR` records server-side failures such as CA signing, revocation, or
+  unexpected request failures. Expected ACME client errors use `INFO`.
+- `WARNING` records configuration that needs operator attention, such as plain
+  HTTP in production or enabled skip-validation mode.
+- `INFO` records every completed request, final authentication and validation
+  results, and business state changes.
+- `DEBUG` records the ordered checks inside authentication, domain validation,
+  CA calls, and client IP addresses.
+
+For example, to keep routine logs concise while tracing authentication, domain
+validation, and CA operations in detail:
+
+```env
+TIKRA_LOG_LEVEL=INFO
+TIKRA_LOG_LEVELS=tikra.auth=DEBUG,tikra.validation=DEBUG,tikra.ca=DEBUG
+```
+
+Tikra does not log raw JWS envelopes or signatures, Replay-Nonce values,
+private or public JWK material, EAB secrets, challenge tokens, expected DNS TXT
+values, CSR or certificate contents, account contacts, RouterOS credentials, or
+raw RouterOS response bodies. Logs include domains, resource IDs, account IDs,
+outcomes, and timings; client IP addresses appear only at `DEBUG`. Do not enable
+request-body logging in a reverse proxy unless you have reviewed the
+corresponding credential and personal-data exposure.
+
+If Uvicorn is started directly, pass `--no-access-log` as shown above. The Docker
+entrypoint does this by default.
 
 ### RouterOS CA provider
 

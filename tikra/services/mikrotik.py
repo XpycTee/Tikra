@@ -1,6 +1,8 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
+import logging
 import re
+import time
 from typing import Protocol
 from uuid import uuid4
 
@@ -11,6 +13,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtensionOID, NameOID
 
 from tikra.core.config import Settings
+from tikra.core.logging import log_event
+
+logger = logging.getLogger("tikra.ca")
 
 
 class RouterOSCAError(RuntimeError):
@@ -286,6 +291,7 @@ class RouterOSCAProvider:
         params: dict[str, str] | None = None,
     ) -> httpx2.Response:
         url = f"{self._settings.mikrotik_rest_url}{path}"
+        started_at = time.perf_counter()
         try:
             response = await client.request(
                 method,
@@ -294,19 +300,61 @@ class RouterOSCAProvider:
                 json=json_body,
             )
         except httpx2.RequestError as exc:
+            log_event(
+                logger,
+                logging.DEBUG,
+                "ca.http.result",
+                method=method,
+                path=path,
+                result="failed",
+                reason="request_error",
+                error_type=type(exc).__name__,
+                duration_ms=round((time.perf_counter() - started_at) * 1000, 1),
+            )
             raise RouterOSCAError(
                 f"RouterOS REST request to {path} failed: {exc}"
             ) from exc
 
         if method == "DELETE" and response.status_code == 404:
+            log_event(
+                logger,
+                logging.DEBUG,
+                "ca.http.result",
+                method=method,
+                path=path,
+                status_code=response.status_code,
+                result="not_found",
+                duration_ms=round((time.perf_counter() - started_at) * 1000, 1),
+            )
             return response
         if response.is_error:
+            log_event(
+                logger,
+                logging.DEBUG,
+                "ca.http.result",
+                method=method,
+                path=path,
+                status_code=response.status_code,
+                result="failed",
+                reason="http_error",
+                duration_ms=round((time.perf_counter() - started_at) * 1000, 1),
+            )
             detail = response.text[:512].strip()
             suffix = f": {detail}" if detail else ""
             raise RouterOSCAError(
                 f"RouterOS REST request to {path} returned "
                 f"HTTP {response.status_code}{suffix}"
             )
+        log_event(
+            logger,
+            logging.DEBUG,
+            "ca.http.result",
+            method=method,
+            path=path,
+            status_code=response.status_code,
+            result="ok",
+            duration_ms=round((time.perf_counter() - started_at) * 1000, 1),
+        )
         return response
 
     async def _list_certificate_ids(

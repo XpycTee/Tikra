@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta, timezone
 import binascii
 import json
+import logging
 import re
 import secrets
+import time
 
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
@@ -21,6 +23,7 @@ from tikra.api.dependencies import (
 from tikra.services.checker import is_domain_allowed, verify_dns01, verify_http01
 from tikra.core.exceptions import AcmeError
 from tikra.core.config import Settings
+from tikra.core.logging import log_event
 from tikra.core.security import b64url_decode, verify_eab
 from tikra.core.csr import parse_and_validate_csr
 from tikra.db.models import Account, Authorization, Challenge, Order
@@ -28,6 +31,8 @@ from tikra.db.session import get_session
 from tikra.services.mikrotik import CAProvider
 
 router = APIRouter()
+logger = logging.getLogger("tikra.acme")
+auth_logger = logging.getLogger("tikra.auth")
 
 _REVOCATION_REASONS = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10}
 
@@ -78,6 +83,13 @@ async def post_account(
         select(Account).where(Account.jwk_thumbprint == thumbprint)
     )
     if existing is not None:
+        log_event(
+            logger,
+            logging.INFO,
+            "acme.account.found",
+            account_id=existing.id,
+            status=existing.status,
+        )
         return JSONResponse(
             status_code=200,
             headers={"Location": settings.build_url(f"/account/{existing.id}")},
@@ -94,13 +106,36 @@ async def post_account(
     if settings.eab_required:
         eab_envelope = payload.get("externalAccountBinding")
         if not eab_envelope:
+            log_event(
+                auth_logger,
+                logging.INFO,
+                "auth.eab.result",
+                result="failed",
+                error_type="externalAccountRequired",
+            )
             raise AcmeError("externalAccountRequired", "External Account Binding is required")
-        verify_eab(
-            eab_envelope=eab_envelope,
-            expected_kid=settings.eab_kid,
-            hmac_key_b64=settings.eab_hmac_key,
-            expected_url=settings.build_url("/account"),
-            client_jwk_thumbprint=thumbprint,
+        try:
+            verify_eab(
+                eab_envelope=eab_envelope,
+                expected_kid=settings.eab_kid,
+                hmac_key_b64=settings.eab_hmac_key,
+                expected_url=settings.build_url("/account"),
+                client_jwk_thumbprint=thumbprint,
+            )
+        except AcmeError as exc:
+            log_event(
+                auth_logger,
+                logging.INFO,
+                "auth.eab.result",
+                result="failed",
+                error_type=exc.error_type,
+            )
+            raise
+        log_event(
+            auth_logger,
+            logging.INFO,
+            "auth.eab.result",
+            result="ok",
         )
 
     account = Account(
@@ -113,6 +148,14 @@ async def post_account(
     await session.commit()
     await session.refresh(account)
 
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.account.created",
+        account_id=account.id,
+        status=account.status,
+        eab=settings.eab_required,
+    )
     return JSONResponse(
         status_code=201,
         headers={"Location": settings.build_url(f"/account/{account.id}")},
@@ -194,6 +237,7 @@ async def post_order(
         identifiers=identifiers,
         expires_at=expires,
     )
+    domains: list[str] = []
 
     for ident in identifiers:
         if ident.get("type") != "dns" or not ident.get("value"):
@@ -202,6 +246,7 @@ async def post_order(
         raw_domain: str = ident["value"].strip().lower()
         if not is_domain_allowed(raw_domain, settings.allowed_domains):
             raise AcmeError("rejectedIdentifier", f"Domain '{raw_domain}' is not in allowed list")
+        domains.append(raw_domain)
 
         is_wildcard = raw_domain.startswith("*.")
         base_domain = raw_domain.removeprefix("*.")
@@ -227,6 +272,16 @@ async def post_order(
     await session.commit()
     await session.refresh(order)
 
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.order.created",
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        status=order.status,
+        identifiers=len(domains),
+        domains=",".join(domains),
+    )
     return JSONResponse(
         status_code=201,
         headers={"Location": settings.build_url(f"/order/{order.id}")},
@@ -247,6 +302,14 @@ async def get_order(
     if order is None:
         raise AcmeError("malformed", "Order not found", status_code=404)
 
+    log_event(
+        logger,
+        logging.DEBUG,
+        "acme.order.read",
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        status=order.status,
+    )
     return serialize_order(order, request.app.state.settings)
 
 @router.post("/authz/{authz_id}")
@@ -265,6 +328,14 @@ async def get_authorization(
     if authz is None:
         raise AcmeError("malformed", "Authorization not found", status_code=404)
 
+    log_event(
+        logger,
+        logging.DEBUG,
+        "acme.authorization.read",
+        authorization_id=authz.id,
+        account_id=jws_req.account.id,
+        status=authz.status,
+    )
     return serialize_authorization(authz, request.app.state.settings)
 
 @router.post("/challenge/{challenge_id}")
@@ -294,6 +365,18 @@ async def post_challenge(
     order = authz.order
     thumbprint = jws_req.account.jwk_thumbprint
 
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.challenge.validation_started",
+        challenge_id=challenge.id,
+        authorization_id=authz.id,
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        type=challenge.type,
+        domain=authz.identifier_value,
+    )
+
     if challenge.status != "valid":
         try:
             if challenge.type == "http-01":
@@ -305,11 +388,24 @@ async def post_challenge(
                     thumbprint,
                     resolvers=settings.dns_resolvers,
                 )
-        except AcmeError:
+        except AcmeError as exc:
             challenge.status = "invalid"
             authz.status = "invalid"
             order.status = "invalid"
             await session.commit()
+            log_event(
+                logger,
+                logging.INFO,
+                "acme.challenge.result",
+                challenge_id=challenge.id,
+                authorization_id=authz.id,
+                order_id=order.id,
+                account_id=jws_req.account.id,
+                type=challenge.type,
+                domain=authz.identifier_value,
+                result="invalid",
+                error_type=exc.error_type,
+            )
             raise
 
         now = datetime.now(timezone.utc)
@@ -322,6 +418,30 @@ async def post_challenge(
             order.status = "ready"
 
         await session.commit()
+        log_event(
+            logger,
+            logging.INFO,
+            "acme.challenge.result",
+            challenge_id=challenge.id,
+            authorization_id=authz.id,
+            order_id=order.id,
+            account_id=jws_req.account.id,
+            type=challenge.type,
+            domain=authz.identifier_value,
+            result="valid",
+            authorization_status=authz.status,
+            order_status=order.status,
+        )
+    else:
+        log_event(
+            logger,
+            logging.DEBUG,
+            "acme.challenge.result",
+            challenge_id=challenge.id,
+            authorization_id=authz.id,
+            order_id=order.id,
+            result="already_valid",
+        )
 
     return serialize_challenge(challenge, settings)
 
@@ -350,27 +470,82 @@ async def finalize_order(
     if order.status != "ready":
         raise AcmeError("orderNotReady", f"Order status is '{order.status}', expected 'ready'")
 
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.order.finalize_started",
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        status=order.status,
+    )
     expected_domains = [ident["value"] for ident in order.identifiers]
     csr_der = parse_and_validate_csr(csr_b64, expected_domains)
+    log_event(
+        logger,
+        logging.DEBUG,
+        "acme.csr.validated",
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        identifiers=len(expected_domains),
+    )
 
     order.status = "processing"
     await session.commit()
 
+    ca_started_at = time.perf_counter()
     try:
         ca_provider: CAProvider = request.app.state.ca_provider
         certificate_name = (
             f"tikra-{order.id}-{order.authorizations[0].identifier_value}"
         )
+        log_event(
+            logger,
+            logging.DEBUG,
+            "acme.ca.sign_started",
+            order_id=order.id,
+            account_id=jws_req.account.id,
+            provider=type(ca_provider).__name__,
+        )
         cert_chain_pem = await ca_provider.sign_csr(csr_der, certificate_name)
     except Exception as exc:
         order.status = "invalid"
         await session.commit()
+        log_event(
+            logger,
+            logging.ERROR,
+            "acme.certificate.issue_failed",
+            order_id=order.id,
+            account_id=jws_req.account.id,
+            reason="ca_signing_failed",
+            error_type=type(exc).__name__,
+            duration_ms=round((time.perf_counter() - ca_started_at) * 1000, 1),
+        )
         raise AcmeError("serverInternal", f"CA signing failed: {exc}") from exc
+    ca_duration_ms = round((time.perf_counter() - ca_started_at) * 1000, 1)
+    log_event(
+        logger,
+        logging.DEBUG,
+        "acme.ca.sign_result",
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        provider=type(ca_provider).__name__,
+        result="ok",
+        duration_ms=ca_duration_ms,
+    )
 
     order.certificate_pem = cert_chain_pem
     order.status = "valid"
     await session.commit()
     await session.refresh(order)
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.certificate.issued",
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        identifiers=len(expected_domains),
+        duration_ms=ca_duration_ms,
+    )
 
     return JSONResponse(
         status_code=200,
@@ -391,6 +566,13 @@ async def download_certificate(
     if order is None or order.status != "valid" or not order.certificate_pem:
         raise AcmeError("malformed", "Certificate is not available", status_code=404)
 
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.certificate.downloaded",
+        order_id=order.id,
+        account_id=jws_req.account.id,
+    )
     return Response(
         status_code=200,
         content=order.certificate_pem,
@@ -431,6 +613,14 @@ async def revoke_certificate(
     orders = await session.scalars(
         select(Order).where(Order.certificate_pem.is_not(None))
     )
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.certificate.revoke_started",
+        account_id=jws_req.account.id if jws_req.account is not None else None,
+        actor="account" if jws_req.account is not None else "certificate_key",
+        reason=reason,
+    )
     order: Order | None = None
     for candidate in orders:
         try:
@@ -449,6 +639,13 @@ async def revoke_certificate(
     if order is None:
         raise AcmeError("unauthorized", "Certificate was not issued by this CA")
 
+    log_event(
+        logger,
+        logging.DEBUG,
+        "acme.certificate.matched",
+        order_id=order.id,
+        account_id=order.account_id,
+    )
     if jws_req.account is not None:
         if order.account_id != jws_req.account.id:
             raise AcmeError("unauthorized", "Account did not issue this certificate")
@@ -478,11 +675,48 @@ async def revoke_certificate(
 
     certificate_name_prefix = f"tikra-{order.id}-"
     ca_provider: CAProvider = request.app.state.ca_provider
+    ca_started_at = time.perf_counter()
+    log_event(
+        logger,
+        logging.DEBUG,
+        "acme.ca.revoke_started",
+        order_id=order.id,
+        account_id=order.account_id,
+        provider=type(ca_provider).__name__,
+    )
     try:
         await ca_provider.revoke_certificate(certificate_name_prefix)
     except Exception as exc:
+        log_event(
+            logger,
+            logging.ERROR,
+            "acme.certificate.revoke_failed",
+            order_id=order.id,
+            account_id=order.account_id,
+            reason="ca_revocation_failed",
+            error_type=type(exc).__name__,
+            duration_ms=round((time.perf_counter() - ca_started_at) * 1000, 1),
+        )
         raise AcmeError("serverInternal", f"CA revocation failed: {exc}") from exc
+    log_event(
+        logger,
+        logging.DEBUG,
+        "acme.ca.revoke_result",
+        order_id=order.id,
+        account_id=order.account_id,
+        provider=type(ca_provider).__name__,
+        result="ok",
+        duration_ms=round((time.perf_counter() - ca_started_at) * 1000, 1),
+    )
 
     order.revoked_at = datetime.now(timezone.utc)
     await session.commit()
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.certificate.revoked",
+        order_id=order.id,
+        account_id=order.account_id,
+        reason=reason,
+    )
     return Response(status_code=200)

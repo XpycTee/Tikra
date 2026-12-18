@@ -5,6 +5,8 @@ from urllib.parse import ParseResult, urlparse, urlunparse
 
 from environs import Env
 
+from tikra.core.logging import normalize_log_level, normalize_log_levels
+
 env = Env()
 env.read_env()
 
@@ -39,8 +41,13 @@ class Settings:
     mikrotik_signing_ca_name: str | None = None
     mikrotik_tls_ca_file: Path | None = None
     mikrotik_tls_verify: bool = True
+    log_level: str = "INFO"
+    log_levels: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "log_level", normalize_log_level(self.log_level))
+        object.__setattr__(self, "log_levels", normalize_log_levels(self.log_levels))
+
         if self.certificate_validity_days < 1:
             raise ValueError("TIKRA_CERTIFICATE_VALIDITY_DAYS must be a positive integer.")
 
@@ -165,12 +172,9 @@ class Settings:
                 env.str("TIKRA_MIKROTIK_TLS_CA_FILE", None)
             ),
             mikrotik_tls_verify=env.bool("TIKRA_MIKROTIK_TLS_VERIFY", True),
+            log_level=normalize_log_level(env.str("TIKRA_LOG_LEVEL", "INFO")),
+            log_levels=normalize_log_levels(env.str("TIKRA_LOG_LEVELS", "")),
         )
-
-    @property
-    def debug_payloads(self) -> bool:
-        """Whether request payload summaries may be written to the logs."""
-        return self.debug
 
     def build_url(self, endpoint: str) -> str:
         """Returns the full URL for the endpoint without modifying the original base_url."""

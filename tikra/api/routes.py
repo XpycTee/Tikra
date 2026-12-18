@@ -49,11 +49,11 @@ async def get_directory(request: Request) -> dict:
     settings: Settings = request.app.state.settings
 
     payload: dict = {
-        "newNonce": settings.build_url("/nonce"),
-        "newAccount": settings.build_url("/account"),
-        "newOrder": settings.build_url("/order"),
-        "revokeCert": settings.build_url("/revokeCert"),
-        "keyChange": settings.build_url("/keyChange"),
+        "newNonce": settings.build_url("/new-nonce"),
+        "newAccount": settings.build_url("/new-acct"),
+        "newOrder": settings.build_url("/new-order"),
+        "revokeCert": settings.build_url("/revoke-cert"),
+        "keyChange": settings.build_url("/key-change"),
         "meta": {
             "externalAccountRequired": settings.eab_required,
         },
@@ -62,19 +62,19 @@ async def get_directory(request: Request) -> dict:
     return payload
 
 
-@router.head("/nonce", status_code=200)
+@router.head("/new-nonce", status_code=200)
 async def head_nonce() -> Response:
     """Issue a fresh Replay-Nonce header via HEAD (RFC 8555 Section 7.2)."""
     return Response(status_code=200)
 
 
-@router.get("/nonce", status_code=204)
+@router.get("/new-nonce", status_code=204)
 async def get_nonce() -> Response:
     """Issue a fresh Replay-Nonce header via GET (RFC 8555 Section 7.2)."""
     return Response(status_code=204)
 
 
-@router.post("/account")
+@router.post("/new-acct")
 async def post_account(
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_new_account_jws),
@@ -124,7 +124,7 @@ async def post_account(
                 eab_envelope=eab_envelope,
                 expected_kid=settings.eab_kid,
                 hmac_key_b64=settings.eab_hmac_key,
-                expected_url=settings.build_url("/account"),
+                expected_url=settings.build_url("/new-acct"),
                 client_jwk_thumbprint=thumbprint,
             )
         except AcmeError as exc:
@@ -172,7 +172,7 @@ async def post_account(
     )
 
 
-@router.post("/keyChange")
+@router.post("/key-change")
 async def key_change(
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
@@ -184,7 +184,7 @@ async def key_change(
     if account is None:
         raise AcmeError("accountDoesNotExist", "Account not found or inactive")
 
-    expected_url = settings.build_url("/keyChange")
+    expected_url = settings.build_url("/key-change")
     if not isinstance(jws_req.payload, dict):
         raise AcmeError("malformed", "Inner keyChange JWS must be a flattened JWS")
     new_key, key_change_payload = verify_key_change_inner_jws(
@@ -297,7 +297,7 @@ def serialize_order(order: Order, settings: Settings) -> dict:
     return data
 
 
-@router.post("/order")
+@router.post("/new-order")
 async def post_order(
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
@@ -664,7 +664,7 @@ async def download_certificate(
     )
 
 
-@router.post("/revokeCert")
+@router.post("/revoke-cert")
 async def revoke_certificate(
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_revocation_jws),

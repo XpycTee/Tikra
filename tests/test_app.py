@@ -35,8 +35,8 @@ async def test_application_lifespan_and_nonce_middleware(
             transport=ASGITransport(app=app),
             base_url="https://ra.example.test",
         ) as client:
-            nonce_response = await client.get("/nonce")
-            head_nonce_response = await client.head("/nonce")
+            nonce_response = await client.get("/new-nonce")
+            head_nonce_response = await client.head("/new-nonce")
             directory_response = await client.get("/directory")
 
         assert nonce_response.status_code == 204
@@ -48,7 +48,7 @@ async def test_application_lifespan_and_nonce_middleware(
         assert head_nonce_response.headers["X-Request-ID"]
         assert directory_response.status_code == 200
         assert directory_response.json()["newNonce"] == (
-            "https://ra.example.test/acme/nonce"
+            "https://ra.example.test/acme/new-nonce"
         )
 
     assert (tmp_path / "tikra.db").exists()

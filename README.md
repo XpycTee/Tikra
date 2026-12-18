@@ -11,7 +11,7 @@ Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It i
 
 ## Features
 
-- ACME v2 directory, nonce, account, order, authorization, challenge, certificate, revoke, and keyChange endpoints
+- ACME v2 directory, nonce, account, order, authorization, challenge, certificate, revoke, and key-change endpoints
 - JWS/JWK authentication with Replay-Nonce protection
 - Account key rollover with signatures by both the old and new keys
 - Directory metadata with `externalAccountRequired`
@@ -279,15 +279,15 @@ store. Tikra removes its temporary CSR and exported files.
 
 Tikra implements this flow:
 
-1. `GET /directory` describes the nonce, account, order, revocation, and `keyChange` endpoints, plus directory metadata.
-2. `HEAD` or `GET /nonce` issues a fresh Replay-Nonce.
-3. `POST /account` creates or retrieves an account.
-4. `POST /keyChange` rolls over the account key.
-5. `POST /order` creates a pending order and authorization challenges.
+1. `GET /directory` describes the nonce, account, order, revocation, and `key-change` endpoints, plus directory metadata.
+2. `HEAD` or `GET /new-nonce` issues a fresh Replay-Nonce.
+3. `POST /new-acct` creates or retrieves an account.
+4. `POST /key-change` rolls over the account key.
+5. `POST /new-order` creates a pending order and authorization challenges.
 6. `POST /challenge/{challenge_id}` performs `http-01` or `dns-01` validation.
 7. `POST /order/{order_id}/finalize` validates the CSR and requests certificate issuance.
 8. `POST /cert/{order_id}` downloads the PEM certificate chain.
-9. `POST /revokeCert` revokes a certificate issued by Tikra.
+9. `POST /revoke-cert` revokes a certificate issued by Tikra.
 
 ACME POST operations use JWS. New-account requests carry a `jwk`, and most later
 requests carry an account `kid`. Revocation accepts either the issuing
@@ -296,7 +296,7 @@ contains the base64url-encoded DER certificate and may include a revocation
 `reason` from RFC 5280.
 
 The directory always includes `meta.externalAccountRequired` with the value
-matching the EAB configuration. The `/keyChange` endpoint implements RFC 8555
+matching the EAB configuration. The `/key-change` endpoint implements RFC 8555
 Section 7.3.5: the outer JWS is signed with the current account key, and the
 inner JWS is signed with the new key. The request must match the account URL
 and current account key. On success, the account ID, orders, and authorizations
@@ -319,16 +319,16 @@ this feature by CN.
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/directory` | Directory resource |
-| `HEAD`, `GET` | `/nonce` | Replay-Nonce |
-| `POST` | `/account` | Create or retrieve an account |
-| `POST` | `/keyChange` | Roll over the account key |
-| `POST` | `/order` | Create an order |
+| `HEAD`, `GET` | `/new-nonce` | Replay-Nonce |
+| `POST` | `/new-acct` | Create or retrieve an account |
+| `POST` | `/key-change` | Roll over the account key |
+| `POST` | `/new-order` | Create an order |
 | `POST` | `/order/{order_id}` | POST-as-GET order status |
 | `POST` | `/authz/{authz_id}` | POST-as-GET authorization |
 | `POST` | `/challenge/{challenge_id}` | Start challenge validation |
 | `POST` | `/order/{order_id}/finalize` | Validate CSR and issue certificate |
 | `POST` | `/cert/{order_id}` | Download certificate chain |
-| `POST` | `/revokeCert` | Revoke a certificate |
+| `POST` | `/revoke-cert` | Revoke a certificate |
 
 ## Validation modes
 

@@ -287,13 +287,25 @@ Tikra uses these REST operations:
 - upload a temporary CSR file
 - sign a certificate request with the configured CA
 - revoke an issued certificate by its Tikra name prefix
+- revoke conflicting Tikra certificates before re-issuing for the same name
 - export the leaf and CA certificates
 - read exported certificate files
 - remove temporary CSR and exported files
 
 RouterOS limits `/file` text contents to under 60 KiB and `/file/read` responses
 to 32 KiB per request. RouterOS retains issued certificates in its certificate
-store. Tikra removes its temporary CSR and exported files.
+store, including revoked certificates. Tikra removes only its temporary CSR and
+exported files. Tikra does not delete certificates from RouterOS, so revocation
+keeps working for certificates that RouterOS reports as in use.
+
+RouterOS rejects a signing request when its certificate store already has a
+valid certificate with the same common name. Before retrying, Tikra revokes only
+certificates it created itself: names matching `tikra-<order_id>-...` with the
+same common name. Certificates created by RouterOS's own ACME client or managed
+manually are never revoked automatically. If a conflicting certificate does not
+belong to Tikra, issuance fails with the ACME error `rejectedIdentifier` and a
+detail that lists the conflicting certificate names, so an operator can remove
+or revoke it manually.
 
 ## ACME flow
 
@@ -335,6 +347,16 @@ finds that order's name prefix. This avoids ambiguity when a certificate's
 common name differs from its SANs. Revocation is available for certificates
 issued with this naming scheme. Tikra cannot find certificates issued before
 this feature by CN.
+
+When RouterOS refuses to sign a CSR because a valid certificate with the same
+common name already exists, Tikra revokes the conflicting Tikra certificates and
+retries the signing request once. This lets renewal and re-issuance work on the
+same domain, including after Tikra's state has been recreated, without removing
+RouterOS certificate entries manually. Superseded orders known to Tikra are
+marked revoked, so their `/revoke-cert` requests return `alreadyRevoked`. If the
+remaining conflict is with a certificate not created by Tikra, Tikra returns
+`rejectedIdentifier` with the conflicting certificate names in the problem
+detail.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |

@@ -31,7 +31,11 @@ from tikra.core.logging import (
 from tikra.core.security import ACME_JWS_REGISTRY, NonceManager
 from tikra.db.models import Account, Order
 from tikra.db.session import create_db_engine, init_db
-from tikra.services.mikrotik import DummyCAProvider
+from tikra.services.mikrotik import (
+    DummyCAProvider,
+    RouterOSCertificateConflictError,
+    SigningResult,
+)
 
 
 @pytest_asyncio.fixture
@@ -432,10 +436,11 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
 
         csr_der = _make_csr("www.example.test", certificate_private_key)
         certificate_name = f"tikra-{order.id}-www.example.test"
-        order.certificate_pem = await app.state.ca_provider.sign_csr(
+        signing_result = await app.state.ca_provider.sign_csr(
             csr_der,
             certificate_name,
         )
+        order.certificate_pem = signing_result.chain_pem
         order.status = "valid"
         await session.commit()
 
@@ -1461,6 +1466,167 @@ async def test_ca_signing_failure_invalidates_order_and_bad_csr_is_reported(
         account_url,
     )
     assert certificate.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_ca_certificate_conflict_returns_rejected_identifier(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    hmac_key = _enable_eab(app, skip_validation=True)
+    key = _new_client_key()
+    account_url = await _create_account_with_eab(client, app, key, hmac_key)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    order_id = order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+
+    class ConflictingCA:
+        async def sign_csr(
+            self,
+            csr_der: bytes,
+            certificate_name: str,
+        ) -> SigningResult:
+            raise RouterOSCertificateConflictError(
+                "www.example.test",
+                ["manual-cert", "tikra-self-http"],
+            )
+
+    app.state.ca_provider = ConflictingCA()
+    response = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}/finalize",
+        key,
+        account_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["type"] == "urn:ietf:params:acme:error:rejectedIdentifier"
+    assert "www.example.test" in body["detail"]
+    assert "manual-cert" in body["detail"]
+    assert "tikra-self-http" in body["detail"]
+
+    order_status = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}",
+        key,
+        account_url,
+    )
+    assert order_status.json()["status"] == "invalid"
+
+
+@pytest.mark.asyncio
+async def test_reissuing_certificate_marks_superseded_order_revoked(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    hmac_key = _enable_eab(app, skip_validation=True)
+    key = _new_client_key()
+    account_url = await _create_account_with_eab(client, app, key, hmac_key)
+    identifiers = {"identifiers": [{"type": "dns", "value": "www.example.test"}]}
+
+    first_order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        identifiers,
+    )
+    first_order_id = int(
+        first_order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+    )
+    first_finalize = await _post_as_account(
+        client,
+        app,
+        f"/order/{first_order_id}/finalize",
+        key,
+        account_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+    assert first_finalize.status_code == 200, first_finalize.text
+    first_certificate = await _post_as_account(
+        client,
+        app,
+        f"/cert/{first_order_id}",
+        key,
+        account_url,
+    )
+    assert first_certificate.status_code == 200
+    first_leaf = x509.load_pem_x509_certificate(first_certificate.content)
+
+    dummy_provider = app.state.ca_provider
+    sign_calls = 0
+
+    class SupersedingCA:
+        async def sign_csr(
+            self,
+            csr_der: bytes,
+            certificate_name: str,
+        ) -> SigningResult:
+            nonlocal sign_calls
+            sign_calls += 1
+            result = await dummy_provider.sign_csr(csr_der, certificate_name)
+            if sign_calls == 1:
+                return SigningResult(
+                    chain_pem=result.chain_pem,
+                    revoked_certificate_names=(
+                        f"tikra-{first_order_id}-www.example.test",
+                    ),
+                )
+            return result
+
+    app.state.ca_provider = SupersedingCA()
+    second_order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        identifiers,
+    )
+    second_order_id = int(
+        second_order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+    )
+    second_finalize = await _post_as_account(
+        client,
+        app,
+        f"/order/{second_order_id}/finalize",
+        key,
+        account_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+    assert second_finalize.status_code == 200, second_finalize.text
+
+    async with app.state.session_factory() as session:
+        superseded_order = await session.get(Order, first_order_id)
+        assert superseded_order is not None
+        assert superseded_order.revoked_at is not None
+
+    revocation_payload = {
+        "certificate": _b64url(
+            first_leaf.public_bytes(serialization.Encoding.DER)
+        )
+    }
+    repeated_revocation = await _post_as_account(
+        client,
+        app,
+        "/revoke-cert",
+        key,
+        account_url,
+        revocation_payload,
+    )
+    assert repeated_revocation.status_code == 400
+    assert repeated_revocation.json()["type"].endswith(":alreadyRevoked")
 
 
 @pytest.mark.asyncio

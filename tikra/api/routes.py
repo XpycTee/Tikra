@@ -34,7 +34,7 @@ from tikra.core.security import (
 from tikra.core.csr import parse_and_validate_csr
 from tikra.db.models import Account, Authorization, Challenge, Order
 from tikra.db.session import get_session
-from tikra.services.mikrotik import CAProvider
+from tikra.services.mikrotik import CAProvider, RouterOSCertificateConflictError
 
 router = APIRouter()
 logger = logging.getLogger("tikra.acme")
@@ -286,6 +286,44 @@ async def key_change(
 
 def _format_ts(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+async def _mark_superseded_orders(
+    session: AsyncSession,
+    revoked_certificate_names: tuple[str, ...],
+    current_order_id: int,
+) -> None:
+    now = datetime.now(timezone.utc)
+    for certificate_name in revoked_certificate_names:
+        match = re.fullmatch(r"tikra-(\d+)-(.+)", certificate_name)
+        if match is None:
+            continue
+        superseded_order_id = int(match.group(1))
+        if superseded_order_id == current_order_id:
+            continue
+        superseded_order = await session.get(Order, superseded_order_id)
+        if (
+            superseded_order is None
+            or superseded_order.revoked_at is not None
+            or superseded_order.certificate_pem is None
+        ):
+            continue
+        superseded_domain = match.group(2).lower()
+        identifiers = {
+            str(identifier.get("value", "")).removeprefix("*.").lower()
+            for identifier in superseded_order.identifiers or []
+            if isinstance(identifier, dict)
+        }
+        if superseded_domain not in identifiers:
+            continue
+        superseded_order.revoked_at = now
+        log_event(
+            logger,
+            logging.INFO,
+            "acme.certificate.superseded",
+            order_id=superseded_order.id,
+            account_id=superseded_order.account_id,
+        )
 
 
 def serialize_challenge(challenge: Challenge, settings: Settings) -> dict:
@@ -623,7 +661,26 @@ async def finalize_order(
             account_id=jws_req.account.id,
             provider=type(ca_provider).__name__,
         )
-        cert_chain_pem = await ca_provider.sign_csr(csr_der, certificate_name)
+        signing_result = await ca_provider.sign_csr(csr_der, certificate_name)
+    except RouterOSCertificateConflictError as exc:
+        order.status = "invalid"
+        await session.commit()
+        log_event(
+            logger,
+            logging.WARNING,
+            "acme.certificate.issue_failed",
+            order_id=order.id,
+            account_id=jws_req.account.id,
+            reason="ca_certificate_conflict",
+            error_type=type(exc).__name__,
+            common_name=exc.common_name,
+            conflicting_certificates=len(exc.certificate_names),
+            duration_ms=round((time.perf_counter() - ca_started_at) * 1000, 1),
+        )
+        raise AcmeError(
+            "rejectedIdentifier",
+            f"CA certificate conflict: {exc}",
+        ) from exc
     except Exception as exc:
         order.status = "invalid"
         await session.commit()
@@ -650,7 +707,12 @@ async def finalize_order(
         duration_ms=ca_duration_ms,
     )
 
-    order.certificate_pem = cert_chain_pem
+    await _mark_superseded_orders(
+        session,
+        signing_result.revoked_certificate_names,
+        order.id,
+    )
+    order.certificate_pem = signing_result.chain_pem
     order.status = "valid"
     await session.commit()
     await session.refresh(order)

@@ -15,6 +15,7 @@ from tikra.services.mikrotik import (
     DummyCAProvider,
     RouterOSCAError,
     RouterOSCAProvider,
+    RouterOSCertificateConflictError,
 )
 
 
@@ -36,10 +37,12 @@ def _make_csr(domain: str, *, include_san: bool) -> bytes:
 async def test_dummy_ca_signs_csr_and_preserves_san() -> None:
     provider = DummyCAProvider(validity_days=30)
 
-    chain = await provider.sign_csr(
+    result = await provider.sign_csr(
         _make_csr("www.example.test", include_san=True),
         "tikra-1-www.example.test",
     )
+    chain = result.chain_pem
+    assert result.revoked_certificate_names == ()
     pem_end = b"-----END CERTIFICATE-----"
     certificates = [
         x509.load_pem_x509_certificate(block + pem_end)
@@ -65,11 +68,11 @@ async def test_dummy_ca_signs_csr_and_preserves_san() -> None:
 async def test_dummy_ca_signs_csr_without_san() -> None:
     provider = DummyCAProvider()
 
-    chain = await provider.sign_csr(
+    result = await provider.sign_csr(
         _make_csr("example.test", include_san=False),
         "tikra-1-example.test",
     )
-    leaf = x509.load_pem_x509_certificate(chain.encode())
+    leaf = x509.load_pem_x509_certificate(result.chain_pem.encode())
 
     with pytest.raises(x509.ExtensionNotFound):
         leaf.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
@@ -230,8 +233,10 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
     monkeypatch.setattr("tikra.services.mikrotik.httpx2.AsyncClient", client_factory)
     provider = RouterOSCAProvider(_routeros_settings(tls_ca_file=router_ca_file))
 
-    chain = await provider.sign_csr(csr_der, "tikra-1-www.example.test")
+    result = await provider.sign_csr(csr_der, "tikra-1-www.example.test")
+    chain = result.chain_pem
 
+    assert result.revoked_certificate_names == ()
     chain_certificates = [
         x509.load_pem_x509_certificate(block + b"-----END CERTIFICATE-----")
         for block in chain.encode("ascii").split(b"-----END CERTIFICATE-----")
@@ -424,3 +429,253 @@ async def test_routeros_provider_rejects_oversized_csr() -> None:
             _make_csr("www.example.test", include_san=True),
             "tikra-1-www.example.test",
         )
+
+
+def _install_conflicting_routeros_mock(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    certificate_records: list[dict[str, str]],
+    duplicate_failures: int,
+    revoke_error_ids: set[str] | None = None,
+) -> tuple[RouterOSCAProvider, dict[str, object]]:
+    ca_key, ca_certificate = _make_routeros_ca()
+    files: dict[str, str] = {}
+    issued_certificates: dict[str, str] = {}
+    revoked_numbers: list[str] = []
+    deleted_certificates: list[str] = []
+    sign_attempts: list[str] = []
+    state: dict[str, object] = {
+        "revoked_numbers": revoked_numbers,
+        "deleted_certificates": deleted_certificates,
+        "sign_attempts": sign_attempts,
+        "files": files,
+    }
+
+    def handle_request(request: httpx2.Request) -> httpx2.Response:
+        payload = json.loads(request.content or b"{}")
+        path = request.url.path
+        if request.method == "GET" and path == "/rest/certificate":
+            proplist = request.url.params.get(".proplist")
+            if proplist == ".id":
+                records = [{".id": record[".id"]} for record in certificate_records]
+                records.extend({".id": cid} for cid in issued_certificates)
+                return httpx2.Response(200, json=records)
+            if proplist == ".id,name,common-name":
+                return httpx2.Response(200, json=certificate_records)
+            raise AssertionError(f"Unexpected certificate list query: {proplist}")
+        if request.method == "PUT" and path == "/rest/file":
+            files[payload["name"]] = payload["contents"]
+            return httpx2.Response(201, json={"name": payload["name"]})
+        if request.method == "POST" and path.endswith(
+            "/certificate/sign-certificate-request"
+        ):
+            sign_attempts.append(payload["file-name"])
+            if len(sign_attempts) <= duplicate_failures:
+                return httpx2.Response(
+                    400,
+                    json={
+                        "detail": (
+                            "failure: a valid certificate with the same common "
+                            "name already exists!"
+                        ),
+                        "error": 400,
+                        "message": "Bad Request",
+                    },
+                )
+            csr = x509.load_pem_x509_csr(files[payload["file-name"]].encode("ascii"))
+            leaf = _issue_leaf(csr, ca_key, ca_certificate)
+            cid = f"*issued-{len(issued_certificates) + 1}"
+            issued_certificates[cid] = leaf.public_bytes(
+                serialization.Encoding.PEM
+            ).decode("ascii")
+            return httpx2.Response(200, json=[])
+        if request.method == "POST" and path.endswith("/certificate/issued-revoke"):
+            number = payload["numbers"]
+            if revoke_error_ids and number in revoke_error_ids:
+                return httpx2.Response(
+                    400,
+                    json={"detail": "failure: certificate already revoked"},
+                )
+            revoked_numbers.append(number)
+            return httpx2.Response(200, json=[])
+        if request.method == "PATCH" and path.startswith("/rest/certificate/"):
+            cid = path.rsplit("/", 1)[-1]
+            return httpx2.Response(200, json={".id": cid, "name": payload["name"]})
+        if request.method == "DELETE" and path.startswith("/rest/certificate/"):
+            deleted_certificates.append(path.rsplit("/", 1)[-1])
+            return httpx2.Response(204)
+        if request.method == "POST" and path.endswith(
+            "/certificate/export-certificate"
+        ):
+            if payload["numbers"] == "MyRootCA":
+                contents = ca_certificate.public_bytes(
+                    serialization.Encoding.PEM
+                ).decode("ascii")
+            else:
+                contents = issued_certificates[payload["numbers"]]
+            files[f"{payload['file-name']}.crt"] = contents
+            return httpx2.Response(200, json=[])
+        if request.method == "POST" and path == "/rest/file/read":
+            contents = files[payload["file"]]
+            offset = int(payload["offset"])
+            chunk_size = int(payload["chunk-size"])
+            chunk = contents.encode("ascii")[offset : offset + chunk_size]
+            return httpx2.Response(200, json=[{"data": chunk.decode("ascii")}])
+        if request.method == "DELETE" and path.startswith("/rest/file/"):
+            files.pop(path.rsplit("/", 1)[-1], None)
+            return httpx2.Response(204)
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    transport = httpx2.MockTransport(handle_request)
+    original_client = httpx2.AsyncClient
+    monkeypatch.setattr(
+        "tikra.services.mikrotik.httpx2.AsyncClient",
+        lambda **kwargs: original_client(transport=transport, **kwargs),
+    )
+    return RouterOSCAProvider(_routeros_settings()), state
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_revokes_conflicting_tikra_certificate_and_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider, state = _install_conflicting_routeros_mock(
+        monkeypatch,
+        certificate_records=[
+            {
+                ".id": "*old",
+                "name": "tikra-1-www.example.test",
+                "common-name": "www.example.test",
+            },
+            {
+                ".id": "*foreign",
+                "name": "manual-cert",
+                "common-name": "www.example.test",
+            },
+            {
+                ".id": "*acme",
+                "name": "tikra-self-http",
+                "common-name": "www.example.test",
+            },
+            {
+                ".id": "*other",
+                "name": "tikra-2-other.example.test",
+                "common-name": "other.example.test",
+            },
+        ],
+        duplicate_failures=1,
+    )
+
+    result = await provider.sign_csr(
+        _make_csr("www.example.test", include_san=True),
+        "tikra-2-www.example.test",
+    )
+
+    assert result.revoked_certificate_names == ("tikra-1-www.example.test",)
+    assert state["revoked_numbers"] == ["*old"]
+    assert state["deleted_certificates"] == []
+    assert len(state["sign_attempts"]) == 2
+    assert state["files"] == {}
+    leaf = x509.load_pem_x509_certificate(result.chain_pem.encode("ascii"))
+    assert leaf.subject == x509.Name(
+        [x509.NameAttribute(NameOID.COMMON_NAME, "www.example.test")]
+    )
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_reports_conflict_without_tikra_certificates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider, state = _install_conflicting_routeros_mock(
+        monkeypatch,
+        certificate_records=[
+            {
+                ".id": "*foreign",
+                "name": "manual-cert",
+                "common-name": "www.example.test",
+            },
+            {
+                ".id": "*acme",
+                "name": "tikra-self-http",
+                "common-name": "www.example.test",
+            },
+        ],
+        duplicate_failures=1,
+    )
+
+    with pytest.raises(
+        RouterOSCertificateConflictError,
+        match="www.example.test",
+    ) as error:
+        await provider.sign_csr(
+            _make_csr("www.example.test", include_san=True),
+            "tikra-2-www.example.test",
+        )
+
+    assert error.value.common_name == "www.example.test"
+    assert error.value.certificate_names == ("manual-cert", "tikra-self-http")
+    assert state["revoked_numbers"] == []
+    assert state["deleted_certificates"] == []
+    assert len(state["sign_attempts"]) == 1
+    assert state["files"] == {}
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_conflict_persists_after_revoking_tikra_certificate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider, state = _install_conflicting_routeros_mock(
+        monkeypatch,
+        certificate_records=[
+            {
+                ".id": "*old",
+                "name": "tikra-1-www.example.test",
+                "common-name": "www.example.test",
+            },
+        ],
+        duplicate_failures=2,
+    )
+
+    with pytest.raises(RouterOSCertificateConflictError):
+        await provider.sign_csr(
+            _make_csr("www.example.test", include_san=True),
+            "tikra-2-www.example.test",
+        )
+
+    assert state["revoked_numbers"] == ["*old"]
+    assert state["deleted_certificates"] == []
+    assert len(state["sign_attempts"]) == 2
+    assert state["files"] == {}
+
+
+@pytest.mark.asyncio
+async def test_routeros_provider_ignores_revocation_of_already_revoked_certificate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider, state = _install_conflicting_routeros_mock(
+        monkeypatch,
+        certificate_records=[
+            {
+                ".id": "*already",
+                "name": "tikra-1-www.example.test",
+                "common-name": "www.example.test",
+            },
+            {
+                ".id": "*valid",
+                "name": "tikra-2-www.example.test",
+                "common-name": "www.example.test",
+            },
+        ],
+        duplicate_failures=1,
+        revoke_error_ids={"*already"},
+    )
+
+    result = await provider.sign_csr(
+        _make_csr("www.example.test", include_san=True),
+        "tikra-3-www.example.test",
+    )
+
+    assert result.revoked_certificate_names == ("tikra-2-www.example.test",)
+    assert state["revoked_numbers"] == ["*valid"]
+    assert len(state["sign_attempts"]) == 2
+    assert state["files"] == {}

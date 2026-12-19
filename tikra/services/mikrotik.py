@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import logging
 import re
@@ -22,9 +23,35 @@ class RouterOSCAError(RuntimeError):
     """A RouterOS REST request or certificate operation failed."""
 
 
+class RouterOSCertificateConflictError(RouterOSCAError):
+    """RouterOS still has a valid certificate for the requested common name."""
+
+    def __init__(self, common_name: str, certificate_names: list[str]) -> None:
+        self.common_name = common_name
+        self.certificate_names = tuple(certificate_names)
+        names = ", ".join(sorted(self.certificate_names)) or "unknown"
+        super().__init__(
+            "RouterOS CA refused to sign a certificate because a valid "
+            f"certificate for common name '{common_name}' already exists "
+            f"({names})."
+        )
+
+
+@dataclass(frozen=True)
+class SigningResult:
+    """A signed certificate chain and the superseded Tikra certificates."""
+
+    chain_pem: str
+    revoked_certificate_names: tuple[str, ...] = ()
+
+
 class CAProvider(Protocol):
-    async def sign_csr(self, csr_der: bytes, certificate_name: str) -> str:
-        """Sign a DER-encoded CSR and return a PEM certificate chain."""
+    async def sign_csr(
+        self,
+        csr_der: bytes,
+        certificate_name: str,
+    ) -> SigningResult:
+        """Sign a DER-encoded CSR and return the certificate chain."""
         ...
 
     async def revoke_certificate(self, certificate_name_prefix: str) -> None:
@@ -58,7 +85,11 @@ class DummyCAProvider:
             .sign(self._ca_key, hashes.SHA256())
         )
 
-    async def sign_csr(self, csr_der: bytes, certificate_name: str) -> str:
+    async def sign_csr(
+        self,
+        csr_der: bytes,
+        certificate_name: str,
+    ) -> SigningResult:
         csr = x509.load_der_x509_csr(csr_der)
         now = datetime.now(timezone.utc)
 
@@ -83,7 +114,7 @@ class DummyCAProvider:
 
         leaf_pem = leaf_cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
         ca_pem = self._ca_cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
-        return f"{leaf_pem}{ca_pem}"
+        return SigningResult(chain_pem=f"{leaf_pem}{ca_pem}")
 
     async def revoke_certificate(self, certificate_name_prefix: str) -> None:
         matches = [
@@ -110,6 +141,7 @@ class RouterOSCAProvider:
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        self._signing_locks: dict[str, asyncio.Lock] = {}
 
     async def check_health(self) -> tuple[bool, str | None]:
         verify: bool | str = (
@@ -137,7 +169,11 @@ class RouterOSCAProvider:
             return False, f"HTTP {response.status_code}"
         return True, None
 
-    async def sign_csr(self, csr_der: bytes, certificate_name: str) -> str:
+    async def sign_csr(
+        self,
+        csr_der: bytes,
+        certificate_name: str,
+    ) -> SigningResult:
         try:
             csr = x509.load_der_x509_csr(csr_der)
         except ValueError as exc:
@@ -152,6 +188,7 @@ class RouterOSCAProvider:
         request_id = uuid4().hex
         csr_file = f"tikra-{request_id}.csr"
         temporary_files = [csr_file]
+        revoked_certificate_names: tuple[str, ...] = ()
 
         verify: bool | str = (
             False
@@ -160,6 +197,8 @@ class RouterOSCAProvider:
             if self._settings.mikrotik_tls_ca_file is not None
             else True
         )
+        signing_lock = self._signing_lock(self._csr_common_name(csr))
+        await signing_lock.acquire()
         try:
             async with httpx2.AsyncClient(
                 auth=(
@@ -179,16 +218,43 @@ class RouterOSCAProvider:
                         "contents": csr_pem.decode("ascii"),
                     },
                 )
-                await self._request(
-                    client,
-                    "POST",
-                    "/certificate/sign-certificate-request",
-                    json_body={
-                        "file-name": csr_file,
-                        "ca": self._settings.mikrotik_signing_ca_name or "",
-                        "days-valid": str(self._settings.certificate_validity_days),
-                    },
-                )
+                try:
+                    await self._sign_certificate_request(client, csr_file)
+                except RouterOSCAError as exc:
+                    if not self._is_duplicate_common_name_error(exc):
+                        raise
+                    revoked_names, revoke_errors, conflicting_names = (
+                        await self._revoke_conflicting_certificates(client, csr)
+                    )
+                    if revoke_errors:
+                        log_event(
+                            logger,
+                            logging.DEBUG,
+                            "ca.certificate.supersede_failed",
+                            count=len(revoke_errors),
+                        )
+                    if not revoked_names:
+                        raise RouterOSCertificateConflictError(
+                            self._csr_common_name(csr) or "",
+                            conflicting_names,
+                        ) from exc
+                    log_event(
+                        logger,
+                        logging.INFO,
+                        "ca.certificate.superseded",
+                        count=len(revoked_names),
+                        certificates=",".join(revoked_names),
+                    )
+                    try:
+                        await self._sign_certificate_request(client, csr_file)
+                    except RouterOSCAError as retry_exc:
+                        if self._is_duplicate_common_name_error(retry_exc):
+                            raise RouterOSCertificateConflictError(
+                                self._csr_common_name(csr) or "",
+                                conflicting_names,
+                            ) from retry_exc
+                        raise
+                    revoked_certificate_names = tuple(revoked_names)
                 await asyncio.sleep(3)
                 new_certificate_ids = (
                     await self._list_certificate_ids(client)
@@ -247,6 +313,8 @@ class RouterOSCAProvider:
                     f"{'; '.join(cleanup_errors)}"
                 ) from exc
             raise
+        finally:
+            signing_lock.release()
 
         cleanup_errors = await self._cleanup_files(tuple(temporary_files))
         if cleanup_errors:
@@ -254,7 +322,114 @@ class RouterOSCAProvider:
                 "Certificate was signed, but temporary-file cleanup failed: "
                 + "; ".join(cleanup_errors)
             )
-        return chain
+        return SigningResult(
+            chain_pem=chain,
+            revoked_certificate_names=revoked_certificate_names,
+        )
+
+    async def _sign_certificate_request(
+        self,
+        client: httpx2.AsyncClient,
+        csr_file: str,
+    ) -> None:
+        await self._request(
+            client,
+            "POST",
+            "/certificate/sign-certificate-request",
+            json_body={
+                "file-name": csr_file,
+                "ca": self._settings.mikrotik_signing_ca_name or "",
+                "days-valid": str(self._settings.certificate_validity_days),
+            },
+        )
+
+    @staticmethod
+    def _is_duplicate_common_name_error(exc: Exception) -> bool:
+        return "same common name" in str(exc).casefold()
+
+    @staticmethod
+    def _csr_common_name(csr: x509.CertificateSigningRequest) -> str | None:
+        attributes = csr.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+        if not attributes:
+            return None
+        value = str(attributes[0].value).strip()
+        return value or None
+
+    @staticmethod
+    def _is_tikra_certificate_name(name: str) -> bool:
+        return re.match(r"^tikra-\d+-", name) is not None
+
+    def _signing_lock(self, common_name: str | None) -> asyncio.Lock:
+        key = common_name.casefold() if common_name is not None else ""
+        lock = self._signing_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._signing_locks[key] = lock
+        return lock
+
+    async def _list_certificates_with_names(
+        self,
+        client: httpx2.AsyncClient,
+    ) -> list[dict[str, str]]:
+        response = await self._request(
+            client,
+            "GET",
+            "/certificate",
+            params={".proplist": ".id,name,common-name"},
+        )
+        try:
+            records = response.json()
+        except ValueError as exc:
+            raise RouterOSCAError(
+                "RouterOS returned an invalid certificate-list response."
+            ) from exc
+        if not isinstance(records, list) or any(
+            not isinstance(record, dict) or ".id" not in record
+            for record in records
+        ):
+            raise RouterOSCAError(
+                "RouterOS returned an invalid certificate-list response."
+            )
+        return records
+
+    async def _revoke_conflicting_certificates(
+        self,
+        client: httpx2.AsyncClient,
+        csr: x509.CertificateSigningRequest,
+    ) -> tuple[list[str], list[str], list[str]]:
+        common_name = self._csr_common_name(csr)
+        if common_name is None:
+            return [], [], []
+        records = await self._list_certificates_with_names(client)
+        matching = [
+            record
+            for record in records
+            if isinstance(record.get("common-name"), str)
+            and record["common-name"].casefold() == common_name.casefold()
+        ]
+        conflicting_names = [
+            str(record["name"])
+            for record in matching
+            if isinstance(record.get("name"), str)
+        ]
+        revoked_names: list[str] = []
+        revoke_errors: list[str] = []
+        for record in matching:
+            name = record.get("name")
+            if not isinstance(name, str) or not self._is_tikra_certificate_name(name):
+                continue
+            try:
+                await self._request(
+                    client,
+                    "POST",
+                    "/certificate/issued-revoke",
+                    json_body={"numbers": str(record[".id"])},
+                )
+            except RouterOSCAError as exc:
+                revoke_errors.append(f"{name}: {exc}")
+                continue
+            revoked_names.append(name)
+        return revoked_names, revoke_errors, conflicting_names
 
     async def revoke_certificate(self, certificate_name_prefix: str) -> None:
         if not certificate_name_prefix.startswith("tikra-"):

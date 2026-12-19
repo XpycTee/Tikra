@@ -44,6 +44,21 @@ def create_app() -> FastAPI:
                 "app.validation_skipped",
                 detail="TIKRA_SKIP_VALIDATION is enabled; domain validation is bypassed.",
             )
+        if (
+            settings.ca_provider == "routeros"
+            and settings.mikrotik_url
+            and settings.mikrotik_url.lower().startswith("http://")
+        ):
+            log_event(
+                logger,
+                logging.WARNING,
+                "app.insecure_mikrotik_url",
+                detail=(
+                    "TIKRA_MIKROTIK_URL uses plain HTTP. HTTPS is recommended to "
+                    "protect RouterOS REST credentials; use plain HTTP only on a "
+                    "trusted private or testing network."
+                ),
+            )
         log_event(
             logger,
             logging.INFO,

@@ -242,6 +242,60 @@ async def test_plain_http_base_url_warns_in_production_but_does_not_block_startu
 
 
 @pytest.mark.asyncio
+async def test_plain_http_mikrotik_url_warns_but_does_not_block_startup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        data_dir=tmp_path,
+        ca_provider="routeros",
+        mikrotik_url="http://router.example.test",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_signing_ca_name="MyRootCA",
+    )
+    monkeypatch.setattr(
+        Settings,
+        "from_environment",
+        classmethod(lambda cls: settings),
+    )
+    main_module = importlib.import_module("tikra.main")
+    app = main_module.create_app()
+
+    async with app.router.lifespan_context(app):
+        assert "TIKRA_MIKROTIK_URL uses plain HTTP. HTTPS is recommended" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_https_mikrotik_url_does_not_warn(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        data_dir=tmp_path,
+        ca_provider="routeros",
+        mikrotik_url="https://router.example.test",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_signing_ca_name="MyRootCA",
+    )
+    monkeypatch.setattr(
+        Settings,
+        "from_environment",
+        classmethod(lambda cls: settings),
+    )
+    main_module = importlib.import_module("tikra.main")
+    app = main_module.create_app()
+
+    async with app.router.lifespan_context(app):
+        assert "TIKRA_MIKROTIK_URL uses plain HTTP" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_plain_http_base_url_does_not_warn_in_debug_mode(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

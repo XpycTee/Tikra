@@ -180,7 +180,7 @@ class Settings:
             else:
                 valid_port = True
             if not (
-                parsed_url.scheme == "https"
+                parsed_url.scheme in {"http", "https"}
                 and parsed_url.hostname
                 and valid_port
                 and parsed_url.username is None
@@ -190,7 +190,7 @@ class Settings:
                 and parsed_url.path in {"", "/", "/rest", "/rest/"}
             ):
                 raise ValueError(
-                    "TIKRA_MIKROTIK_URL must be an HTTPS RouterOS host URL "
+                    "TIKRA_MIKROTIK_URL must be an HTTP or HTTPS RouterOS host URL "
                     "with an optional /rest path and no credentials, query, or fragment."
                 )
 

@@ -131,22 +131,35 @@ def test_from_environment_cleans_domain_and_resolver_lists(monkeypatch: pytest.M
     )
 
 
-def test_routeros_provider_requires_complete_https_configuration() -> None:
+def test_routeros_provider_requires_complete_configuration() -> None:
     with pytest.raises(ValueError, match="TIKRA_MIKROTIK_URL"):
         Settings(
             base_url=urlparse("https://ra.example.test"),
             ca_provider="routeros",
         )
 
-    with pytest.raises(ValueError, match="HTTPS RouterOS host URL"):
+    with pytest.raises(ValueError, match="HTTP or HTTPS RouterOS host URL"):
         Settings(
             base_url=urlparse("https://ra.example.test"),
             ca_provider="routeros",
-            mikrotik_url="http://router.example.test",
+            mikrotik_url="ftp://router.example.test",
             mikrotik_user="tikra",
             mikrotik_password="test-password",
             mikrotik_signing_ca_name="MyRootCA",
         )
+
+
+def test_routeros_provider_accepts_http_url() -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        ca_provider="routeros",
+        mikrotik_url="http://router.example.test/rest/",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_signing_ca_name="MyRootCA",
+    )
+
+    assert settings.mikrotik_rest_url == "http://router.example.test/rest"
 
 
 def test_routeros_provider_requires_signing_ca_name() -> None:

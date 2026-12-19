@@ -127,7 +127,7 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_EAB_HMAC_KEY` | Unset | Required when EAB is enabled or skip-validation is true. Base64url-encoded External Account Binding HMAC key |
 | `TIKRA_DEBUG` | `false` | Selects the in-memory test CA instead of RouterOS |
 | `TIKRA_CA_PROVIDER` | `routeros` | Certificate signer. Use `routeros` for an existing RouterOS CA. `dummy` is available only in debug mode |
-| `TIKRA_MIKROTIK_URL` | Unset | Required with the RouterOS provider (the default). RouterOS HTTPS host URL, optionally ending in `/rest` |
+| `TIKRA_MIKROTIK_URL` | Unset | Required with the RouterOS provider (the default). RouterOS host URL with an optional `/rest` path. HTTPS is recommended; plain HTTP is accepted with a startup warning |
 | `TIKRA_MIKROTIK_USER` | Unset | Required with the RouterOS provider (the default). Dedicated RouterOS REST username |
 | `TIKRA_MIKROTIK_PASSWORD` | Unset | Required with the RouterOS provider (the default). Password for the RouterOS REST user |
 | `TIKRA_MIKROTIK_SIGNING_CA_NAME` | Unset | Required with the RouterOS provider (the default). Name of the CA already installed on RouterOS. RouterOS uses it to sign CSRs after ACME validation |
@@ -256,7 +256,9 @@ Configure the following objects before starting Tikra with the RouterOS provider
 4. Enable the HTTPS REST API on a private address or dedicated management
    interface. Set `TIKRA_MIKROTIK_URL` to the `https://<host>` or
    `https://<host>/rest` URL. Restrict access to the Tikra host with RouterOS
-   firewall rules.
+   firewall rules. Tikra accepts a plain `http://` RouterOS URL and logs a
+   startup warning, but use plain HTTP only on a trusted private or testing
+   network because REST credentials would travel unencrypted.
 5. Install a trusted certificate for the RouterOS HTTPS service. Generate or
    import a server certificate for the RouterOS management hostname, or issue it
    with the root CA used by your private PKI. The certificate must match the

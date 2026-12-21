@@ -18,13 +18,19 @@ def _settings() -> Settings:
 
 
 def test_serialize_challenge_omits_validation_time_until_validated() -> None:
-    challenge = Challenge(id=12, type="http-01", status="pending", token="token")
+    challenge = Challenge(
+        id=12,
+        public_id="c" * 32,
+        type="http-01",
+        status="pending",
+        token="token",
+    )
 
     serialized = serialize_challenge(challenge, _settings())
 
     assert serialized == {
         "type": "http-01",
-        "url": "https://ra.example.test/acme/challenge/12",
+        "url": f"https://ra.example.test/acme/challenge/{'c' * 32}",
         "status": "pending",
         "token": "token",
     }
@@ -33,6 +39,7 @@ def test_serialize_challenge_omits_validation_time_until_validated() -> None:
 def test_serialize_challenge_formats_validation_time_as_utc() -> None:
     challenge = Challenge(
         id=12,
+        public_id="c" * 32,
         type="dns-01",
         status="valid",
         token="token",
@@ -55,12 +62,14 @@ def test_serialize_challenge_formats_validation_time_as_utc() -> None:
 def test_serialize_authorization_includes_wildcard_and_challenges() -> None:
     challenge = Challenge(
         id=12,
+        public_id="c" * 32,
         type="dns-01",
         status="pending",
         token="token",
     )
     authorization = Authorization(
         id=7,
+        public_id="a" * 32,
         identifier_type="dns",
         identifier_value="example.test",
         status="pending",
@@ -77,32 +86,45 @@ def test_serialize_authorization_includes_wildcard_and_challenges() -> None:
     }
     assert serialized["wildcard"] is True
     assert serialized["challenges"][0]["url"] == (
-        "https://ra.example.test/acme/challenge/12"
+        f"https://ra.example.test/acme/challenge/{'c' * 32}"
     )
 
 
 def test_serialize_order_only_exposes_certificate_when_valid() -> None:
     expires_at = datetime(2025, 1, 2, tzinfo=timezone.utc)
-    authz = Authorization(id=7)
+    pending_authz = Authorization(id=7, public_id="a" * 32)
+    valid_authz = Authorization(id=8, public_id="b" * 32)
     pending = Order(
         id=4,
+        public_id="p" * 32,
         status="pending",
         expires_at=expires_at,
         identifiers=[{"type": "dns", "value": "www.example.test"}],
-        authorizations=[authz],
+        authorizations=[pending_authz],
     )
     valid = Order(
         id=5,
+        public_id="v" * 32,
         status="valid",
         expires_at=expires_at,
         identifiers=[{"type": "dns", "value": "www.example.test"}],
-        authorizations=[authz],
+        authorizations=[valid_authz],
         certificate_pem="-----BEGIN CERTIFICATE-----",
     )
 
     pending_data = serialize_order(pending, _settings())
     valid_data = serialize_order(valid, _settings())
 
+    assert pending_data["authorizations"] == [
+        f"https://ra.example.test/acme/authz/{'a' * 32}"
+    ]
+    assert pending_data["finalize"] == (
+        f"https://ra.example.test/acme/order/{'p' * 32}/finalize"
+    )
     assert "certificate" not in pending_data
-    assert valid_data["certificate"] == "https://ra.example.test/acme/cert/5"
-    assert valid_data["finalize"] == "https://ra.example.test/acme/order/5/finalize"
+    assert valid_data["certificate"] == (
+        f"https://ra.example.test/acme/cert/{'v' * 32}"
+    )
+    assert valid_data["finalize"] == (
+        f"https://ra.example.test/acme/order/{'v' * 32}/finalize"
+    )

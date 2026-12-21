@@ -435,7 +435,7 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
         await session.commit()
 
         csr_der = _make_csr("www.example.test", certificate_private_key)
-        certificate_name = f"tikra-{order.id}-www.example.test"
+        certificate_name = f"tikra-{order.public_id[:12]}-www.example.test"
         signing_result = await app.state.ca_provider.sign_csr(
             csr_der,
             certificate_name,
@@ -811,20 +811,31 @@ async def test_account_dependency_rejects_invalid_kid_and_inactive_accounts(
         assert response.json()["type"].endswith(":accountDoesNotExist")
 
     account_url = await _create_account(client, app, key)
-    account_id = int(account_url.rsplit("/", maxsplit=1)[-1])
+    account_public_id = account_url.rsplit("/", maxsplit=1)[-1]
     async with app.state.session_factory() as session:
-        account = await session.scalar(select(Account).where(Account.id == account_id))
+        account = await session.scalar(
+            select(Account).where(Account.public_id == account_public_id)
+        )
+        assert account is not None
+        legacy_kid = app.state.settings.build_url(f"/account/{account.id}")
+
+    envelope = _signed_request(app, "/new-order", key, b"", account_url=legacy_kid)
+    response = await client.post(
+        "/new-order",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert response.json()["type"].endswith(":accountDoesNotExist")
+
+    async with app.state.session_factory() as session:
+        account = await session.scalar(
+            select(Account).where(Account.public_id == account_public_id)
+        )
         assert account is not None
         account.status = "deactivated"
         await session.commit()
 
-    envelope = _signed_request(
-        app,
-        "/new-order",
-        key,
-        b"",
-        account_url=account_url,
-    )
+    envelope = _signed_request(app, "/new-order", key, b"", account_url=account_url)
     response = await client.post(
         "/new-order",
         json=envelope,
@@ -1542,13 +1553,13 @@ async def test_reissuing_certificate_marks_superseded_order_revoked(
         account_url,
         identifiers,
     )
-    first_order_id = int(
-        first_order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
-    )
+    first_order_public_id = first_order_response.headers["Location"].rsplit(
+        "/", maxsplit=1
+    )[-1]
     first_finalize = await _post_as_account(
         client,
         app,
-        f"/order/{first_order_id}/finalize",
+        f"/order/{first_order_public_id}/finalize",
         key,
         account_url,
         {"csr": _b64url(_make_csr("www.example.test"))},
@@ -1557,7 +1568,7 @@ async def test_reissuing_certificate_marks_superseded_order_revoked(
     first_certificate = await _post_as_account(
         client,
         app,
-        f"/cert/{first_order_id}",
+        f"/cert/{first_order_public_id}",
         key,
         account_url,
     )
@@ -1580,7 +1591,7 @@ async def test_reissuing_certificate_marks_superseded_order_revoked(
                 return SigningResult(
                     chain_pem=result.chain_pem,
                     revoked_certificate_names=(
-                        f"tikra-{first_order_id}-www.example.test",
+                        f"tikra-{first_order_public_id[:12]}-www.example.test",
                     ),
                 )
             return result
@@ -1594,13 +1605,13 @@ async def test_reissuing_certificate_marks_superseded_order_revoked(
         account_url,
         identifiers,
     )
-    second_order_id = int(
-        second_order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
-    )
+    second_order_public_id = second_order_response.headers["Location"].rsplit(
+        "/", maxsplit=1
+    )[-1]
     second_finalize = await _post_as_account(
         client,
         app,
-        f"/order/{second_order_id}/finalize",
+        f"/order/{second_order_public_id}/finalize",
         key,
         account_url,
         {"csr": _b64url(_make_csr("www.example.test"))},
@@ -1608,7 +1619,9 @@ async def test_reissuing_certificate_marks_superseded_order_revoked(
     assert second_finalize.status_code == 200, second_finalize.text
 
     async with app.state.session_factory() as session:
-        superseded_order = await session.get(Order, first_order_id)
+        superseded_order = await session.scalar(
+            select(Order).where(Order.public_id == first_order_public_id)
+        )
         assert superseded_order is not None
         assert superseded_order.revoked_at is not None
 

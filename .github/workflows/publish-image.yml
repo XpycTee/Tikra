@@ -25,7 +25,109 @@ jobs:
             exit 1
           fi
 
+      - name: Check for existing beta image on this commit
+        id: check
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_ACTOR: ${{ github.actor }}
+          REGISTRY_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          image="ghcr.io/${REGISTRY_REPOSITORY,,}"
+          repo="${REGISTRY_REPOSITORY,,}"
+          registry="ghcr.io"
+          api="https://${registry}/v2/${repo}"
+
+          token=$(curl -fsSL -u "${REGISTRY_ACTOR}:${REGISTRY_TOKEN}" \
+            "https://${registry}/token?service=${registry}&scope=repository:${repo}:pull" \
+            | jq -r '.token')
+
+          tags=()
+          url="${api}/tags/list?n=1000"
+          while [ -n "${url}" ]; do
+            headers=$(mktemp)
+            body=$(curl -fsSL -D "${headers}" -H "Authorization: Bearer ${token}" "${url}")
+            while IFS= read -r tag; do
+              if [ -n "${tag}" ]; then
+                tags+=("${tag}")
+              fi
+            done < <(jq -r '.tags[]? // empty' <<< "${body}")
+            next=$(awk 'BEGIN{IGNORECASE=1} /^link:/ {print; exit}' "${headers}" \
+              | sed -E 's/.*<([^>]+)>.*/\1/')
+            rm -f "${headers}"
+            if [ -n "${next}" ]; then
+              case "${next}" in
+                http*) url="${next}" ;;
+                /*) url="https://${registry}${next}" ;;
+                *) url="${api}/${next}" ;;
+              esac
+            else
+              url=""
+            fi
+          done
+
+          for tag in "${tags[@]}"; do
+            if [[ ! "${tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+              continue
+            fi
+
+            manifest_headers=$(mktemp)
+            if ! manifest=$(curl -fsSL -D "${manifest_headers}" \
+              -H "Authorization: Bearer ${token}" \
+              -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+              "${api}/manifests/${tag}"); then
+              rm -f "${manifest_headers}"
+              continue
+            fi
+            digest=$(tr -d '\r' < "${manifest_headers}" \
+              | awk 'BEGIN{IGNORECASE=1} /^docker-content-digest:/ {print $2; exit}')
+            rm -f "${manifest_headers}"
+
+            config_digest=$(jq -r '.config.digest // empty' <<< "${manifest}")
+            if [ -z "${config_digest}" ]; then
+              platform_digest=$(jq -r '[.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "amd64")][0].digest // empty' <<< "${manifest}")
+              if [ -z "${platform_digest}" ]; then
+                platform_digest=$(jq -r '[.manifests[]? | select(.platform.os != null and .platform.os != "unknown")][0].digest // empty' <<< "${manifest}")
+              fi
+              if [ -z "${platform_digest}" ]; then
+                continue
+              fi
+              if ! platform_manifest=$(curl -fsSL \
+                -H "Authorization: Bearer ${token}" \
+                -H "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+                "${api}/manifests/${platform_digest}"); then
+                continue
+              fi
+              config_digest=$(jq -r '.config.digest // empty' <<< "${platform_manifest}")
+            fi
+            if [ -z "${config_digest}" ]; then
+              continue
+            fi
+
+            if ! config=$(curl -fsSL -H "Authorization: Bearer ${token}" "${api}/blobs/${config_digest}"); then
+              continue
+            fi
+            revision=$(jq -r '.config.Labels["org.opencontainers.image.revision"] // empty' <<< "${config}")
+
+            if [ "${revision}" = "${GITHUB_SHA}" ]; then
+              if [ -n "${digest}" ]; then
+                source="${image}@${digest}"
+              else
+                source="${image}:${tag}"
+              fi
+              echo "found=true" >> "${GITHUB_OUTPUT}"
+              echo "source=${source}" >> "${GITHUB_OUTPUT}"
+              echo "::notice::Found existing beta image ${image}:${tag} for commit ${GITHUB_SHA}; retagging instead of rebuilding."
+              exit 0
+            fi
+          done
+
+          echo "found=false" >> "${GITHUB_OUTPUT}"
+
       - name: Set up QEMU
+        if: steps.check.outputs.found != 'true'
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
@@ -52,6 +154,7 @@ jobs:
             type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
 
       - name: Build and push image
+        if: steps.check.outputs.found != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -59,3 +162,21 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Tag existing beta image
+        if: steps.check.outputs.found == 'true'
+        shell: bash
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          SOURCE: ${{ steps.check.outputs.source }}
+        run: |
+          set -euo pipefail
+
+          args=()
+          while IFS= read -r tag; do
+            if [ -n "${tag}" ]; then
+              args+=(-t "${tag}")
+            fi
+          done <<< "${TAGS}"
+
+          docker buildx imagetools create "${args[@]}" "${SOURCE}"

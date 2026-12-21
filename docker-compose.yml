@@ -7,6 +7,7 @@ services:
       TIKRA_DATA_DIR: /data
     ports:
       - "${TIKRA_LISTEN_PORT:-8000}:${TIKRA_LISTEN_PORT:-8000}"
+      - "${TIKRA_HTTPS_PORT:-8443}:${TIKRA_HTTPS_PORT:-8443}"
     volumes:
       - tikra-data:/data
     restart: unless-stopped

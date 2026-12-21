@@ -23,6 +23,8 @@ def _parse_optional_path(raw_path: str | None) -> Path | None:
 
 DEFAULT_LISTEN_HOSTS = ("0.0.0.0", "::")
 DEFAULT_LISTEN_PORT = 8000
+DEFAULT_HTTPS_PORT = 8443
+HTTPS_CERT_MODES = {"file", "routeros"}
 
 
 def _normalize_listen_host(raw_host: str) -> str:
@@ -89,6 +91,11 @@ class Settings:
     proxy_trusted_hosts: tuple[str, ...] = ("127.0.0.1", "::1")
     listen_hosts: tuple[str, ...] = DEFAULT_LISTEN_HOSTS
     listen_port: int = DEFAULT_LISTEN_PORT
+    https_enabled: bool = False
+    https_port: int = DEFAULT_HTTPS_PORT
+    https_cert_mode: str | None = None
+    https_cert_file: Path | None = None
+    https_key_file: Path | None = None
     debug: bool = False
     ca_provider: str | None = None
     mikrotik_url: str | None = None
@@ -112,6 +119,74 @@ class Settings:
 
         if not 1 <= self.listen_port <= 65535:
             raise ValueError("TIKRA_LISTEN_PORT must be between 1 and 65535.")
+
+        if not 1 <= self.https_port <= 65535:
+            raise ValueError("TIKRA_HTTPS_PORT must be between 1 and 65535.")
+
+        if self.https_cert_mode is not None:
+            normalized_https_cert_mode = self.https_cert_mode.strip().lower()
+            object.__setattr__(
+                self,
+                "https_cert_mode",
+                normalized_https_cert_mode or None,
+            )
+
+        if self.https_cert_mode is not None and self.https_cert_mode not in HTTPS_CERT_MODES:
+            raise ValueError("TIKRA_HTTPS_CERT_MODE must be 'file' or 'routeros'.")
+
+        if self.https_enabled:
+            if self.https_port == self.listen_port:
+                raise ValueError(
+                    "TIKRA_HTTPS_PORT must differ from TIKRA_LISTEN_PORT when HTTPS is enabled."
+                )
+
+            if self.base_url.scheme != "https":
+                raise ValueError(
+                    "TIKRA_BASE_URL must use https when TIKRA_HTTPS_ENABLED=true."
+                )
+
+            if self.https_cert_mode is None:
+                raise ValueError(
+                    "TIKRA_HTTPS_CERT_MODE is required when TIKRA_HTTPS_ENABLED=true."
+                )
+
+            if self.https_cert_mode == "file":
+                if self.https_cert_file is None or self.https_key_file is None:
+                    raise ValueError(
+                        "TIKRA_HTTPS_CERT_FILE and TIKRA_HTTPS_KEY_FILE are required "
+                        "when TIKRA_HTTPS_CERT_MODE=file."
+                    )
+                if not self.https_cert_file.is_file():
+                    raise ValueError(
+                        "TIKRA_HTTPS_CERT_FILE must point to an existing certificate file."
+                    )
+                if not self.https_key_file.is_file():
+                    raise ValueError(
+                        "TIKRA_HTTPS_KEY_FILE must point to an existing private key file."
+                    )
+            else:
+                effective_ca_provider = self.ca_provider or (
+                    "dummy" if self.debug else "routeros"
+                )
+                if effective_ca_provider != "routeros":
+                    raise ValueError(
+                        "TIKRA_HTTPS_CERT_MODE=routeros requires the RouterOS CA provider."
+                    )
+                hostname = self.base_url.hostname
+                if not hostname:
+                    raise ValueError(
+                        "TIKRA_BASE_URL must contain a hostname when "
+                        "TIKRA_HTTPS_CERT_MODE=routeros."
+                    )
+                try:
+                    ipaddress.ip_address(hostname)
+                except ValueError:
+                    pass
+                else:
+                    raise ValueError(
+                        "TIKRA_BASE_URL must use a DNS hostname, not an IP address, "
+                        "when TIKRA_HTTPS_CERT_MODE=routeros."
+                    )
 
         # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set
         if self.skip_validation and not self.eab_required:
@@ -224,6 +299,15 @@ class Settings:
             ),
             listen_hosts=_parse_listen_hosts(env.str("TIKRA_LISTEN_HOST", None)),
             listen_port=env.int("TIKRA_LISTEN_PORT", 8000),
+            https_enabled=env.bool("TIKRA_HTTPS_ENABLED", False),
+            https_port=env.int("TIKRA_HTTPS_PORT", DEFAULT_HTTPS_PORT),
+            https_cert_mode=env.str("TIKRA_HTTPS_CERT_MODE", None),
+            https_cert_file=_parse_optional_path(
+                env.str("TIKRA_HTTPS_CERT_FILE", None)
+            ),
+            https_key_file=_parse_optional_path(
+                env.str("TIKRA_HTTPS_KEY_FILE", None)
+            ),
             debug=debug,
             ca_provider="dummy" if debug else configured_ca_provider,
             mikrotik_url=env.str("TIKRA_MIKROTIK_URL", None),

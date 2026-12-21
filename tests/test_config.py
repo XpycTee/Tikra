@@ -395,3 +395,200 @@ def test_from_environment_reads_listen_port(monkeypatch: pytest.MonkeyPatch) -> 
     settings = Settings.from_environment()
 
     assert settings.listen_port == 9001
+
+
+def test_https_defaults_are_disabled() -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        debug=True,
+    )
+
+    assert settings.https_enabled is False
+    assert settings.https_port == 8443
+    assert settings.https_cert_mode is None
+    assert settings.https_cert_file is None
+    assert settings.https_key_file is None
+
+
+def test_from_environment_reads_https_settings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cert_file = tmp_path / "interface.crt"
+    key_file = tmp_path / "interface.key"
+    cert_file.write_text("certificate")
+    key_file.write_text("key")
+    env_values = {
+        "TIKRA_HTTPS_ENABLED": "true",
+        "TIKRA_HTTPS_PORT": 9443,
+        "TIKRA_HTTPS_CERT_MODE": " FILE ",
+        "TIKRA_HTTPS_CERT_FILE": str(cert_file),
+        "TIKRA_HTTPS_KEY_FILE": str(key_file),
+    }
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse("https://ra.example.test"),
+        bool=lambda name, default: (
+            env_values[name].lower() == "true"
+            if name in env_values
+            else (name == "TIKRA_DEBUG" if default is False else default)
+        ),
+        str=lambda name, default=None: env_values.get(name, default),
+        path=lambda name, default: default,
+        list=lambda name, default: default,
+        int=lambda name, default: env_values.get(name, default),
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+    settings = Settings.from_environment()
+
+    assert settings.https_enabled is True
+    assert settings.https_port == 9443
+    assert settings.https_cert_mode == "file"
+    assert settings.https_cert_file == cert_file
+    assert settings.https_key_file == key_file
+
+
+@pytest.mark.parametrize("port", [0, -1, 65536])
+def test_settings_reject_invalid_https_port(port: int) -> None:
+    with pytest.raises(ValueError, match="TIKRA_HTTPS_PORT"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            https_port=port,
+            debug=True,
+        )
+
+
+def test_https_enabled_requires_cert_mode() -> None:
+    with pytest.raises(ValueError, match="TIKRA_HTTPS_CERT_MODE is required"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            https_enabled=True,
+            debug=True,
+        )
+
+
+def test_https_rejects_unknown_cert_mode() -> None:
+    with pytest.raises(ValueError, match="TIKRA_HTTPS_CERT_MODE"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            https_cert_mode="manual",
+            debug=True,
+        )
+
+
+def test_https_enabled_rejects_plain_base_url() -> None:
+    with pytest.raises(ValueError, match="TIKRA_BASE_URL must use https"):
+        Settings(
+            base_url=urlparse("http://ra.example.test"),
+            https_enabled=True,
+            https_cert_mode="routeros",
+            ca_provider="routeros",
+            mikrotik_url="https://router.example.test",
+            mikrotik_user="tikra",
+            mikrotik_password="test-password",
+            mikrotik_signing_ca_name="MyRootCA",
+        )
+
+
+def test_https_port_must_differ_from_http_port() -> None:
+    with pytest.raises(ValueError, match="must differ from TIKRA_LISTEN_PORT"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            listen_port=8443,
+            https_enabled=True,
+            https_port=8443,
+            https_cert_mode="routeros",
+            ca_provider="routeros",
+            mikrotik_url="https://router.example.test",
+            mikrotik_user="tikra",
+            mikrotik_password="test-password",
+            mikrotik_signing_ca_name="MyRootCA",
+        )
+
+
+def test_https_file_mode_requires_existing_certificate_and_key(
+    tmp_path: Path,
+) -> None:
+    cert_file = tmp_path / "interface.crt"
+    key_file = tmp_path / "interface.key"
+    with pytest.raises(ValueError, match="TIKRA_HTTPS_CERT_FILE"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            https_enabled=True,
+            https_cert_mode="file",
+            https_cert_file=cert_file,
+            https_key_file=key_file,
+            debug=True,
+        )
+    cert_file.write_text("certificate")
+    with pytest.raises(ValueError, match="TIKRA_HTTPS_KEY_FILE"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            https_enabled=True,
+            https_cert_mode="file",
+            https_cert_file=cert_file,
+            https_key_file=key_file,
+            debug=True,
+        )
+    key_file.write_text("key")
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test"),
+        https_enabled=True,
+        https_cert_mode="file",
+        https_cert_file=cert_file,
+        https_key_file=key_file,
+        debug=True,
+    )
+    assert settings.https_cert_file == cert_file
+    assert settings.https_key_file == key_file
+
+
+def test_disabled_https_does_not_require_files_or_mode(tmp_path: Path) -> None:
+    settings = Settings(
+        base_url=urlparse("http://ra.example.test"),
+        https_cert_mode="file",
+        https_cert_file=tmp_path / "missing.crt",
+        https_key_file=tmp_path / "missing.key",
+        debug=True,
+    )
+
+    assert settings.https_enabled is False
+
+
+def test_https_routeros_mode_requires_routeros_provider() -> None:
+    with pytest.raises(ValueError, match="RouterOS CA provider"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            https_enabled=True,
+            https_cert_mode="routeros",
+            debug=True,
+        )
+
+
+def test_https_routeros_mode_rejects_ip_hostname() -> None:
+    with pytest.raises(ValueError, match="DNS hostname"):
+        Settings(
+            base_url=urlparse("https://192.0.2.10:8443"),
+            https_enabled=True,
+            https_cert_mode="routeros",
+            ca_provider="routeros",
+            mikrotik_url="https://router.example.test",
+            mikrotik_user="tikra",
+            mikrotik_password="test-password",
+            mikrotik_signing_ca_name="MyRootCA",
+        )
+
+
+def test_https_routeros_mode_accepts_routeros_provider() -> None:
+    settings = Settings(
+        base_url=urlparse("https://ra.example.test:8443"),
+        https_enabled=True,
+        https_cert_mode="routeros",
+        ca_provider="routeros",
+        mikrotik_url="https://router.example.test",
+        mikrotik_user="tikra",
+        mikrotik_password="test-password",
+        mikrotik_signing_ca_name="MyRootCA",
+    )
+
+    assert settings.https_cert_mode == "routeros"

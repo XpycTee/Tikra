@@ -22,6 +22,7 @@ Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It i
 - CSR signature and DNS SAN validation
 - ACME-compatible problem responses
 - RouterOS built-in ACME client compatibility
+- Optional direct HTTPS listener with manual certificate files or automatic RouterOS CA issuance and renewal
 
 ## Getting started
 
@@ -95,8 +96,11 @@ The container listens on `0.0.0.0:8000` and `[::]:8000` by default. These are
 separate IPv4 and IPv6-only sockets, so both families are accepted without
 depending on the system's dual-stack setting. Set `TIKRA_LISTEN_HOST` and
 `TIKRA_LISTEN_PORT` in `.env` to change the listener. Compose also publishes
-the configured port on the host. Compose sets `TIKRA_DATA_DIR=/data` and stores
-the SQLite database in the persistent `tikra-data` volume.
+the configured HTTP port and the HTTPS port (`TIKRA_HTTPS_PORT`, default
+`8443`) on the host. With direct HTTPS in `routeros` mode, Tikra stores the
+interface certificate and key it generates in the persistent `tikra-data`
+volume under `/data/https/`. Compose sets `TIKRA_DATA_DIR=/data` and stores the
+SQLite database in that volume.
 
 Stopping the service with `docker compose down` keeps the
 database. Remove the volume only when you intend to delete that data. The image
@@ -116,6 +120,11 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_BASE_URL` | Unset | Required. Public scheme, host, and optional path prefix for ACME URLs and JWS URL verification |
 | `TIKRA_LISTEN_HOST` | `0.0.0.0,::` | Comma-separated IPv4/IPv6 addresses for `python -m tikra`. IPv6 brackets are optional. Unset or empty binds separate IPv4 and IPv6-only sockets. An explicit `::` binds IPv6 only |
 | `TIKRA_LISTEN_PORT` | `8000` | Uvicorn port for `python -m tikra` and the Docker container entrypoint. Docker Compose publishes the same port on the host |
+| `TIKRA_HTTPS_ENABLED` | `false` | Enables a direct HTTPS listener alongside the HTTP listener. Requires `TIKRA_BASE_URL` with `https://` |
+| `TIKRA_HTTPS_PORT` | `8443` | HTTPS listener port when direct HTTPS is enabled. Must differ from `TIKRA_LISTEN_PORT` |
+| `TIKRA_HTTPS_CERT_MODE` | Unset | Required when HTTPS is enabled: `file` for supplied PEM files or `routeros` to issue and renew a certificate through the RouterOS CA |
+| `TIKRA_HTTPS_CERT_FILE` | Unset | Required in `file` mode. PEM certificate or chain that matches the key, covers the `TIKRA_BASE_URL` hostname, and is not expired |
+| `TIKRA_HTTPS_KEY_FILE` | Unset | Required in `file` mode. Unencrypted PEM private key matching the certificate |
 | `TIKRA_PROXY_TRUSTED_HOSTS` | `127.0.0.1,::1` | Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory that contains `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty | Comma-separated DNS names or wildcard patterns. When empty, Tikra allows all DNS names |
@@ -156,6 +165,64 @@ In production behind a reverse proxy, set `TIKRA_BASE_URL` to the public
 `https://` URL, even if the proxy connects to Tikra over HTTP. Do not expose an
 HTTP listener for the ACME hostname. If the proxy must accept HTTP on that
 hostname, return `403` or `404` rather than redirecting to HTTPS.
+
+### Direct HTTPS without a reverse proxy
+
+For a single-instance setup without a reverse proxy, set
+`TIKRA_HTTPS_ENABLED=true`. Tikra then opens an HTTPS listener on
+`TIKRA_HTTPS_PORT` (default `8443`) in addition to the HTTP listener on
+`TIKRA_LISTEN_PORT`. Set `TIKRA_BASE_URL` to the public HTTPS URL, for example:
+
+```env
+TIKRA_BASE_URL=https://ra.example.test:8443
+TIKRA_HTTPS_ENABLED=true
+TIKRA_HTTPS_PORT=8443
+TIKRA_HTTPS_CERT_MODE=routeros
+```
+
+`TIKRA_HTTPS_CERT_MODE` selects how Tikra gets the certificate:
+
+- `file` mode reads the certificate from `TIKRA_HTTPS_CERT_FILE` and the
+  private key from `TIKRA_HTTPS_KEY_FILE`. Both PEM files must exist and be
+  readable at startup. The certificate chain must cover the `TIKRA_BASE_URL`
+  hostname. Tikra accepts DNS names, wildcards, and IP addresses. The
+  certificate must match the private key. Tikra rejects an expired certificate.
+
+  Tikra does not support encrypted private keys. If the key requires a
+  passphrase, Tikra fails startup with an explicit error. RouterOS
+  `/certificate/export-certificate` requires a passphrase to export a private
+  key, and it writes the key as an encrypted PKCS#8 key. Decrypt it to an
+  unencrypted PEM key before you use `file` mode.
+
+  Tikra does not rewrite or reload these files. To apply a replacement
+  certificate, update the files and restart Tikra.
+- `routeros` mode makes Tikra issue the interface certificate through the
+  configured RouterOS CA provider. Tikra generates an RSA 2048-bit key and a
+  CSR for the `TIKRA_BASE_URL` hostname, then signs the CSR through the
+  existing RouterOS REST provider. It stores the files under
+  `<TIKRA_DATA_DIR>/https/`: `interface.key` (mode `0600`) and `interface.crt`
+  (the certificate chain). This mode requires `TIKRA_CA_PROVIDER=routeros` and
+  a DNS hostname in `TIKRA_BASE_URL`, not an IP address.
+
+In `routeros` mode, Tikra reuses an existing certificate while more than one
+third of its lifetime remains. When one third or less remains, Tikra tries to
+renew the certificate. Tikra adapts the renewal check interval to the
+certificate lifetime. It checks long-lived certificates at most every 12 hours
+and checks shorter-lived certificates proportionally more often.
+
+A successful renewal updates the certificate file atomically and reloads the
+TLS context without a server restart. If renewal fails while the existing
+certificate is still valid, Tikra keeps serving it and tries again later. If no
+valid certificate exists and issuance fails, Tikra stops startup with an error.
+
+RouterOS certificate conflict handling still applies. Tikra revokes a previous
+Tikra certificate with the same common name before it re-issues. If a
+certificate not created by Tikra conflicts, issuance fails with an actionable
+error.
+
+The HTTP listener remains available alongside HTTPS. You decide whether to
+publish only the HTTPS port or block the HTTP port at the firewall. Tikra does
+not redirect HTTP requests to HTTPS.
 
 > [!IMPORTANT]
 > When `TIKRA_SKIP_VALIDATION=true`, Tikra automatically requires EAB and keeps domain allowlisting active. Use skip-validation mode only for trusted testing.

@@ -236,7 +236,8 @@ async def test_plain_http_base_url_warns_in_production_but_does_not_block_startu
     async with app.router.lifespan_context(app):
         assert (
             "TIKRA_BASE_URL uses plain HTTP. RFC 8555 requires HTTPS in production "
-            "(use a reverse proxy with TLS termination)."
+            "(use a reverse proxy with TLS termination or enable "
+            "TIKRA_HTTPS_ENABLED=true)."
             in caplog.text
         )
 

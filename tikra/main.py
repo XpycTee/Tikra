@@ -34,7 +34,8 @@ def create_app() -> FastAPI:
                 "app.insecure_base_url",
                 detail=(
                     "TIKRA_BASE_URL uses plain HTTP. RFC 8555 requires HTTPS in "
-                    "production (use a reverse proxy with TLS termination)."
+                    "production (use a reverse proxy with TLS termination or "
+                    "enable TIKRA_HTTPS_ENABLED=true)."
                 ),
             )
         if settings.skip_validation:
@@ -67,6 +68,8 @@ def create_app() -> FastAPI:
             validation="skipped" if settings.skip_validation else "enabled",
             eab_required=settings.eab_required,
             allowed_domains_count=len(settings.allowed_domains),
+            https_enabled=settings.https_enabled,
+            https_cert_mode=settings.https_cert_mode or "off",
         )
         await init_db(engine)
         log_event(logger, logging.INFO, "app.ready", ca_provider=settings.ca_provider)

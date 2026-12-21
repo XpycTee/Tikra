@@ -18,7 +18,7 @@ COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 RUN mkdir -p /data \
     && chmod 755 /usr/local/bin/docker-entrypoint
 
-EXPOSE 8000
+EXPOSE 8000 8443
 
 HEALTHCHECK CMD ["wget", "-q", "--tries=1", "--spider", "http://localhost:8000/livez"]
 

@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -15,6 +16,17 @@ from tikra.db.models import Account
 from tikra.db.session import get_session
 
 logger = logging.getLogger("tikra.auth")
+
+_PUBLIC_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _extract_account_public_id(kid: object, account_prefix: str) -> str | None:
+    if not isinstance(kid, str) or not kid.startswith(account_prefix):
+        return None
+    public_id = kid.removeprefix(account_prefix)
+    if not _PUBLIC_ID_RE.fullmatch(public_id):
+        return None
+    return public_id
 
 
 @dataclass
@@ -175,30 +187,27 @@ async def verify_account_jws(
         kid: str = protected["kid"]
         settings = request.app.state.settings
         account_prefix = settings.build_url("/account/")
-
-        if not kid.startswith(account_prefix):
+        account_public_id = _extract_account_public_id(kid, account_prefix)
+        if account_public_id is None:
             log_event(logger, logging.DEBUG, "auth.account.id", result="failed")
-            raise AcmeError("accountDoesNotExist", "Invalid account URL in kid")
+            raise AcmeError("accountDoesNotExist", "Malformed account ID in kid")
+        log_event(logger, logging.DEBUG, "auth.account.id", result="ok")
 
-        try:
-            account_id = int(kid.removeprefix(account_prefix))
-        except ValueError as exc:
-            log_event(logger, logging.DEBUG, "auth.account.id", result="failed")
-            raise AcmeError("accountDoesNotExist", "Malformed account ID in kid") from exc
-        log_event(logger, logging.DEBUG, "auth.account.id", result="ok", account_id=account_id)
-
-        account = await session.scalar(select(Account).where(Account.id == account_id))
+        account = await session.scalar(
+            select(Account).where(Account.public_id == account_public_id)
+        )
         if account is None or account.status != "valid":
             log_event(
                 logger,
                 logging.DEBUG,
                 "auth.account.lookup",
                 result="failed",
-                account_id=account_id,
+                account_id=account.id if account is not None else None,
                 account_present=account is not None,
                 account_status=account.status if account is not None else None,
             )
             raise AcmeError("accountDoesNotExist", "Account not found or inactive")
+        account_id = account.id
         log_event(
             logger,
             logging.DEBUG,
@@ -262,35 +271,32 @@ async def verify_revocation_jws(
             kid = protected["kid"]
             settings = request.app.state.settings
             account_prefix = settings.build_url("/account/")
-            if not isinstance(kid, str) or not kid.startswith(account_prefix):
+            account_public_id = _extract_account_public_id(kid, account_prefix)
+            if account_public_id is None:
                 log_event(logger, logging.DEBUG, "auth.account.id", result="failed")
-                raise AcmeError("accountDoesNotExist", "Invalid account URL in kid")
-
-            try:
-                account_id = int(kid.removeprefix(account_prefix))
-            except ValueError as exc:
-                log_event(logger, logging.DEBUG, "auth.account.id", result="failed")
-                raise AcmeError("accountDoesNotExist", "Malformed account ID in kid") from exc
+                raise AcmeError("accountDoesNotExist", "Malformed account ID in kid")
             log_event(
                 logger,
                 logging.DEBUG,
                 "auth.account.id",
                 result="ok",
-                account_id=account_id,
             )
 
-            account = await session.scalar(select(Account).where(Account.id == account_id))
+            account = await session.scalar(
+                select(Account).where(Account.public_id == account_public_id)
+            )
             if account is None or account.status != "valid":
                 log_event(
                     logger,
                     logging.DEBUG,
                     "auth.account.lookup",
                     result="failed",
-                    account_id=account_id,
+                    account_id=account.id if account is not None else None,
                     account_present=account is not None,
                     account_status=account.status if account is not None else None,
                 )
                 raise AcmeError("accountDoesNotExist", "Account not found or inactive")
+            account_id = account.id
             log_event(
                 logger,
                 logging.DEBUG,

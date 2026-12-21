@@ -300,12 +300,12 @@ keeps working for certificates that RouterOS reports as in use.
 
 RouterOS rejects a signing request when its certificate store already has a
 valid certificate with the same common name. Before retrying, Tikra revokes only
-certificates it created itself: names matching `tikra-<order_id>-...` with the
-same common name. Certificates created by RouterOS's own ACME client or managed
-manually are never revoked automatically. If a conflicting certificate does not
-belong to Tikra, issuance fails with the ACME error `rejectedIdentifier` and a
-detail that lists the conflicting certificate names, so an operator can remove
-or revoke it manually.
+certificates it created itself: names matching its `tikra-` certificate prefix
+with the same common name. Certificates created by RouterOS's own ACME client or
+managed manually are never revoked automatically. If a conflicting certificate
+does not belong to Tikra, issuance fails with the ACME error `rejectedIdentifier`
+and a detail that lists the conflicting certificate names, so an operator can
+remove or revoke it manually.
 
 ## ACME flow
 
@@ -316,10 +316,15 @@ Tikra implements this flow:
 3. `POST /new-acct` creates or retrieves an account.
 4. `POST /key-change` rolls over the account key.
 5. `POST /new-order` creates a pending order and authorization challenges.
-6. `POST /challenge/{challenge_id}` performs `http-01` or `dns-01` validation.
-7. `POST /order/{order_id}/finalize` validates the CSR and requests certificate issuance.
-8. `POST /cert/{order_id}` downloads the PEM certificate chain.
+6. `POST /challenge/{public_id}` performs `http-01` or `dns-01` validation.
+7. `POST /order/{public_id}/finalize` validates the CSR and requests certificate issuance.
+8. `POST /cert/{public_id}` downloads the PEM certificate chain.
 9. `POST /revoke-cert` revokes a certificate issued by Tikra.
+
+Public resource URLs use an opaque 32-character hexadecimal `public_id`
+(UUID4 without hyphens) for accounts, orders, authorizations, and challenges.
+Internal integer IDs are not accepted in URLs. Existing databases are migrated
+on startup and assigned `public_id` values.
 
 ACME POST operations use JWS. New-account requests carry a `jwk`, and most later
 requests carry an account `kid`. Revocation accepts either the issuing
@@ -342,11 +347,13 @@ revocation also returns an empty `200` response; repeating it returns
 RouterOS's `issued-revoke` operation does not accept a reason value.
 
 After signing, Tikra matches the new RouterOS certificate to its CSR and sets
-its name to `tikra-{order_id}-{first_domain}`. To revoke a certificate, Tikra
+its name to `tikra-{public_id[:12]}-{first_domain}`, using the first 12
+hexadecimal characters of the order's public ID. To revoke a certificate, Tikra
 finds that order's name prefix. This avoids ambiguity when a certificate's
-common name differs from its SANs. Revocation is available for certificates
-issued with this naming scheme. Tikra cannot find certificates issued before
-this feature by CN.
+common name differs from its SANs. Because the order public ID is random, the
+certificate name does not repeat after Tikra's database is recreated, so new
+orders do not collide with old RouterOS certificate names. Legacy numeric Tikra
+certificate names are still recognized as Tikra-owned during conflict cleanup.
 
 When RouterOS refuses to sign a CSR because a valid certificate with the same
 common name already exists, Tikra revokes the conflicting Tikra certificates and
@@ -365,11 +372,11 @@ detail.
 | `POST` | `/new-acct` | Create or retrieve an account |
 | `POST` | `/key-change` | Roll over the account key |
 | `POST` | `/new-order` | Create an order |
-| `POST` | `/order/{order_id}` | POST-as-GET order status |
-| `POST` | `/authz/{authz_id}` | POST-as-GET authorization |
-| `POST` | `/challenge/{challenge_id}` | Start challenge validation |
-| `POST` | `/order/{order_id}/finalize` | Validate CSR and issue certificate |
-| `POST` | `/cert/{order_id}` | Download certificate chain |
+| `POST` | `/order/{public_id}` | POST-as-GET order status |
+| `POST` | `/authz/{public_id}` | POST-as-GET authorization |
+| `POST` | `/challenge/{public_id}` | Start challenge validation |
+| `POST` | `/order/{public_id}/finalize` | Validate CSR and issue certificate |
+| `POST` | `/cert/{public_id}` | Download certificate chain |
 | `POST` | `/revoke-cert` | Revoke a certificate |
 | `GET` | `/livez` | Process liveness check |
 | `GET` | `/readyz` | Readiness check, including RouterOS connectivity |

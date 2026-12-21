@@ -78,6 +78,19 @@ async def test_dummy_ca_signs_csr_without_san() -> None:
         leaf.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
 
 
+def test_routeros_provider_recognizes_new_and_legacy_tikra_certificate_names() -> None:
+    assert RouterOSCAProvider._is_tikra_certificate_name(
+        "tikra-abcdef123456-www.example.test"
+    )
+    assert RouterOSCAProvider._is_tikra_certificate_name(
+        "tikra-1-www.example.test"
+    )
+    assert not RouterOSCAProvider._is_tikra_certificate_name(
+        "tikra-self-http"
+    )
+    assert not RouterOSCAProvider._is_tikra_certificate_name("manual-cert")
+
+
 def _make_routeros_ca() -> tuple[ec.EllipticCurvePrivateKey, x509.Certificate]:
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "MyRootCA")])
@@ -189,7 +202,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
         if request.method == "PATCH" and request.url.path == (
             "/rest/certificate/*z-target"
         ):
-            assert payload["name"] == "tikra-1-www.example.test"
+            assert payload["name"] == "tikra-abcdef123456-www.example.test"
             renamed_certificates.append(payload["name"])
             return httpx2.Response(
                 200,
@@ -233,7 +246,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
     monkeypatch.setattr("tikra.services.mikrotik.httpx2.AsyncClient", client_factory)
     provider = RouterOSCAProvider(_routeros_settings(tls_ca_file=router_ca_file))
 
-    result = await provider.sign_csr(csr_der, "tikra-1-www.example.test")
+    result = await provider.sign_csr(csr_der, "tikra-abcdef123456-www.example.test")
     chain = result.chain_pem
 
     assert result.revoked_certificate_names == ()
@@ -244,7 +257,7 @@ async def test_routeros_provider_signs_and_returns_certificate_chain(
     ]
     assert len(chain_certificates) == 2
     assert chain_certificates[0].issuer == chain_certificates[1].subject
-    assert renamed_certificates == ["tikra-1-www.example.test"]
+    assert renamed_certificates == ["tikra-abcdef123456-www.example.test"]
     assert not files
     assert verify_values == [str(router_ca_file), str(router_ca_file)]
 
@@ -286,9 +299,9 @@ async def test_routeros_provider_revokes_only_the_exact_order_prefix(
             return httpx2.Response(
                 200,
                 json=[
-                    {".id": "*42", "name": "tikra-42-www.example.test"},
-                    {".id": "*420", "name": "tikra-420-www.example.test"},
-                    {".id": "*43", "name": "tikra-43-www.example.test"},
+                    {".id": "*abcdef123456", "name": "tikra-abcdef123456-www.example.test"},
+                    {".id": "*abcdef1234560", "name": "tikra-abcdef1234560-www.example.test"},
+                    {".id": "*abcdef12345", "name": "tikra-abcdef12345-www.example.test"},
                 ],
             )
         if (
@@ -308,9 +321,9 @@ async def test_routeros_provider_revokes_only_the_exact_order_prefix(
     )
     provider = RouterOSCAProvider(_routeros_settings())
 
-    await provider.revoke_certificate("tikra-42-")
+    await provider.revoke_certificate("tikra-abcdef123456-")
 
-    assert revoked_numbers == ["*42"]
+    assert revoked_numbers == ["*abcdef123456"]
 
 
 @pytest.mark.asyncio
@@ -544,8 +557,13 @@ async def test_routeros_provider_revokes_conflicting_tikra_certificate_and_retri
         certificate_records=[
             {
                 ".id": "*old",
-                "name": "tikra-1-www.example.test",
+                "name": "tikra-abcdef123456-www.example.test",
                 "common-name": "www.example.test",
+            },
+            {
+                ".id": "*legacy",
+                "name": "tikra-1-new.example.test",
+                "common-name": "new.example.test",
             },
             {
                 ".id": "*foreign",
@@ -568,10 +586,12 @@ async def test_routeros_provider_revokes_conflicting_tikra_certificate_and_retri
 
     result = await provider.sign_csr(
         _make_csr("www.example.test", include_san=True),
-        "tikra-2-www.example.test",
+        "tikra-fedcba654321-www.example.test",
     )
 
-    assert result.revoked_certificate_names == ("tikra-1-www.example.test",)
+    assert result.revoked_certificate_names == (
+        "tikra-abcdef123456-www.example.test",
+    )
     assert state["revoked_numbers"] == ["*old"]
     assert state["deleted_certificates"] == []
     assert len(state["sign_attempts"]) == 2

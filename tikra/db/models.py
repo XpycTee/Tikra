@@ -1,6 +1,12 @@
 from datetime import datetime, timezone
+from uuid import uuid4
+
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def new_public_id() -> str:
+    return uuid4().hex
 
 
 class Base(DeclarativeBase):
@@ -11,6 +17,13 @@ class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(
+        String(32),
+        unique=True,
+        index=True,
+        default=new_public_id,
+        nullable=False,
+    )
     # SHA-256 fingerprint of JWK (RFC 7638) — for quickly finding an existing key and for challenges
     jwk_thumbprint: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     # The original public key of the client in JSON string format
@@ -30,6 +43,13 @@ class Order(Base):
     __tablename__ = "orders"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(
+        String(32),
+        unique=True,
+        index=True,
+        default=new_public_id,
+        nullable=False,
+    )
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
     # Statuses: "pending" -> "ready" -> "processing" -> "valid" | "invalid"
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
@@ -57,6 +77,13 @@ class Authorization(Base):
     __tablename__ = "authorizations"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(
+        String(32),
+        unique=True,
+        index=True,
+        default=new_public_id,
+        nullable=False,
+    )
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), nullable=False)
     identifier_type: Mapped[str] = mapped_column(String(16), default="dns", nullable=False)
     identifier_value: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -75,7 +102,16 @@ class Challenge(Base):
     __tablename__ = "challenges"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    authorization_id: Mapped[int] = mapped_column(ForeignKey("authorizations.id"), nullable=False)
+    public_id: Mapped[str] = mapped_column(
+        String(32),
+        unique=True,
+        index=True,
+        default=new_public_id,
+        nullable=False,
+    )
+    authorization_id: Mapped[int] = mapped_column(
+        ForeignKey("authorizations.id"), nullable=False
+    )
     # Type: "http-01" | "dns-01"
     type: Mapped[str] = mapped_column(String(16), nullable=False)
     # Statuses: "pending" -> "processing" -> "valid" | "invalid"

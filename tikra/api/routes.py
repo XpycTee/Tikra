@@ -130,11 +130,11 @@ async def post_account(
         )
         return JSONResponse(
             status_code=200,
-            headers={"Location": settings.build_url(f"/account/{existing.id}")},
+            headers={"Location": settings.build_url(f"/account/{existing.public_id}")},
             content={
                 "status": existing.status,
                 "contact": existing.contact,
-                "orders": settings.build_url(f"/account/{existing.id}/orders"),
+                "orders": settings.build_url(f"/account/{existing.public_id}/orders"),
             },
         )
 
@@ -196,11 +196,11 @@ async def post_account(
     )
     return JSONResponse(
         status_code=201,
-        headers={"Location": settings.build_url(f"/account/{account.id}")},
+        headers={"Location": settings.build_url(f"/account/{account.public_id}")},
         content={
             "status": account.status,
             "contact": account.contact,
-            "orders": settings.build_url(f"/account/{account.id}/orders"),
+            "orders": settings.build_url(f"/account/{account.public_id}/orders"),
         },
     )
 
@@ -251,7 +251,7 @@ async def key_change(
             "malformed",
             "New account key is already associated with an account",
             status_code=409,
-            headers={"Location": settings.build_url(f"/account/{existing.id}")},
+            headers={"Location": settings.build_url(f"/account/{existing.public_id}")},
         )
 
     account.jwk_json = json.dumps(new_key_public)
@@ -268,7 +268,7 @@ async def key_change(
             "New account key is already associated with an account",
             status_code=409,
             headers=(
-                {"Location": settings.build_url(f"/account/{existing.id}")}
+                {"Location": settings.build_url(f"/account/{existing.public_id}")}
                 if existing is not None
                 else None
             ),
@@ -288,48 +288,55 @@ def _format_ts(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_CERTIFICATE_PUBLIC_ID_PREFIX_LENGTH = 12
+
+
 async def _mark_superseded_orders(
     session: AsyncSession,
     revoked_certificate_names: tuple[str, ...],
-    current_order_id: int,
+    current_order_public_id: str,
 ) -> None:
     now = datetime.now(timezone.utc)
     for certificate_name in revoked_certificate_names:
-        match = re.fullmatch(r"tikra-(\d+)-(.+)", certificate_name)
+        match = re.fullmatch(
+            rf"tikra-([0-9a-f]{{{_CERTIFICATE_PUBLIC_ID_PREFIX_LENGTH}}})-(.+)",
+            certificate_name,
+        )
         if match is None:
             continue
-        superseded_order_id = int(match.group(1))
-        if superseded_order_id == current_order_id:
-            continue
-        superseded_order = await session.get(Order, superseded_order_id)
-        if (
-            superseded_order is None
-            or superseded_order.revoked_at is not None
-            or superseded_order.certificate_pem is None
-        ):
-            continue
+        public_id_prefix = match.group(1)
         superseded_domain = match.group(2).lower()
-        identifiers = {
-            str(identifier.get("value", "")).removeprefix("*.").lower()
-            for identifier in superseded_order.identifiers or []
-            if isinstance(identifier, dict)
-        }
-        if superseded_domain not in identifiers:
-            continue
-        superseded_order.revoked_at = now
-        log_event(
-            logger,
-            logging.INFO,
-            "acme.certificate.superseded",
-            order_id=superseded_order.id,
-            account_id=superseded_order.account_id,
+        candidates = await session.scalars(
+            select(Order).where(Order.public_id.startswith(public_id_prefix))
         )
+        for superseded_order in candidates:
+            if (
+                superseded_order.public_id == current_order_public_id
+                or superseded_order.revoked_at is not None
+                or superseded_order.certificate_pem is None
+            ):
+                continue
+            identifiers = {
+                str(identifier.get("value", "")).removeprefix("*.").lower()
+                for identifier in superseded_order.identifiers or []
+                if isinstance(identifier, dict)
+            }
+            if superseded_domain not in identifiers:
+                continue
+            superseded_order.revoked_at = now
+            log_event(
+                logger,
+                logging.INFO,
+                "acme.certificate.superseded",
+                order_id=superseded_order.id,
+                account_id=superseded_order.account_id,
+            )
 
 
 def serialize_challenge(challenge: Challenge, settings: Settings) -> dict:
     data: dict = {
         "type": challenge.type,
-        "url": settings.build_url(f"/challenge/{challenge.id}"),
+        "url": settings.build_url(f"/challenge/{challenge.public_id}"),
         "status": challenge.status,
         "token": challenge.token,
     }
@@ -359,12 +366,12 @@ def serialize_order(order: Order, settings: Settings) -> dict:
         "expires": _format_ts(order.expires_at),
         "identifiers": order.identifiers,
         "authorizations": [
-            settings.build_url(f"/authz/{authz.id}") for authz in order.authorizations
+            settings.build_url(f"/authz/{authz.public_id}") for authz in order.authorizations
         ],
-        "finalize": settings.build_url(f"/order/{order.id}/finalize"),
+        "finalize": settings.build_url(f"/order/{order.public_id}/finalize"),
     }
     if order.status == "valid" and order.certificate_pem:
-        data["certificate"] = settings.build_url(f"/cert/{order.id}")
+        data["certificate"] = settings.build_url(f"/cert/{order.public_id}")
     return data
 
 
@@ -439,20 +446,23 @@ async def post_order(
     )
     return JSONResponse(
         status_code=201,
-        headers={"Location": settings.build_url(f"/order/{order.id}")},
+        headers={"Location": settings.build_url(f"/order/{order.public_id}")},
         content=serialize_order(order, settings),
     )
 
-@router.post("/order/{order_id}")
+@router.post("/order/{public_id}")
 async def get_order(
-    order_id: int,
+    public_id: str,
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     """POST-as-GET for checking order status."""
     order = await session.scalar(
-        select(Order).where(Order.id == order_id, Order.account_id == jws_req.account.id)
+        select(Order).where(
+            Order.public_id == public_id,
+            Order.account_id == jws_req.account.id,
+        )
     )
     if order is None:
         raise AcmeError("malformed", "Order not found", status_code=404)
@@ -467,9 +477,9 @@ async def get_order(
     )
     return serialize_order(order, request.app.state.settings)
 
-@router.post("/authz/{authz_id}")
+@router.post("/authz/{public_id}")
 async def get_authorization(
-    authz_id: int,
+    public_id: str,
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
     session: AsyncSession = Depends(get_session),
@@ -478,7 +488,10 @@ async def get_authorization(
     authz = await session.scalar(
         select(Authorization)
         .join(Order)
-        .where(Authorization.id == authz_id, Order.account_id == jws_req.account.id)
+        .where(
+            Authorization.public_id == public_id,
+            Order.account_id == jws_req.account.id,
+        )
     )
     if authz is None:
         raise AcmeError("malformed", "Authorization not found", status_code=404)
@@ -493,9 +506,9 @@ async def get_authorization(
     )
     return serialize_authorization(authz, request.app.state.settings)
 
-@router.post("/challenge/{challenge_id}")
+@router.post("/challenge/{public_id}")
 async def post_challenge(
-    challenge_id: int,
+    public_id: str,
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
     session: AsyncSession = Depends(get_session),
@@ -511,7 +524,10 @@ async def post_challenge(
         )
         .join(Authorization)
         .join(Order)
-        .where(Challenge.id == challenge_id, Order.account_id == jws_req.account.id)
+        .where(
+            Challenge.public_id == public_id,
+            Order.account_id == jws_req.account.id,
+        )
     )
     if challenge is None:
         raise AcmeError("malformed", "Challenge not found", status_code=404)
@@ -601,9 +617,9 @@ async def post_challenge(
     return serialize_challenge(challenge, settings)
 
 
-@router.post("/order/{order_id}/finalize")
+@router.post("/order/{public_id}/finalize")
 async def finalize_order(
-    order_id: int,
+    public_id: str,
     request: Request,
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
     session: AsyncSession = Depends(get_session),
@@ -617,7 +633,10 @@ async def finalize_order(
         raise AcmeError("badCSR", "Missing 'csr' field in finalize payload")
 
     order = await session.scalar(
-        select(Order).where(Order.id == order_id, Order.account_id == jws_req.account.id)
+        select(Order).where(
+            Order.public_id == public_id,
+            Order.account_id == jws_req.account.id,
+        )
     )
     if order is None:
         raise AcmeError("malformed", "Order not found", status_code=404)
@@ -651,7 +670,8 @@ async def finalize_order(
     try:
         ca_provider: CAProvider = request.app.state.ca_provider
         certificate_name = (
-            f"tikra-{order.id}-{order.authorizations[0].identifier_value}"
+            f"tikra-{order.public_id[:_CERTIFICATE_PUBLIC_ID_PREFIX_LENGTH]}-"
+            f"{order.authorizations[0].identifier_value}"
         )
         log_event(
             logger,
@@ -710,7 +730,7 @@ async def finalize_order(
     await _mark_superseded_orders(
         session,
         signing_result.revoked_certificate_names,
-        order.id,
+        order.public_id,
     )
     order.certificate_pem = signing_result.chain_pem
     order.status = "valid"
@@ -728,19 +748,22 @@ async def finalize_order(
 
     return JSONResponse(
         status_code=200,
-        headers={"Location": settings.build_url(f"/order/{order.id}")},
+        headers={"Location": settings.build_url(f"/order/{order.public_id}")},
         content=serialize_order(order, settings),
     )
 
-@router.post("/cert/{order_id}")
+@router.post("/cert/{public_id}")
 async def download_certificate(
-    order_id: int,
+    public_id: str,
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     """Serve the issued PEM certificate chain via POST-as-GET."""
     order = await session.scalar(
-        select(Order).where(Order.id == order_id, Order.account_id == jws_req.account.id)
+        select(Order).where(
+            Order.public_id == public_id,
+            Order.account_id == jws_req.account.id,
+        )
     )
     if order is None or order.status != "valid" or not order.certificate_pem:
         raise AcmeError("malformed", "Certificate is not available", status_code=404)
@@ -852,7 +875,9 @@ async def revoke_certificate(
     if order.revoked_at is not None:
         raise AcmeError("alreadyRevoked", "Certificate has already been revoked")
 
-    certificate_name_prefix = f"tikra-{order.id}-"
+    certificate_name_prefix = (
+        f"tikra-{order.public_id[:_CERTIFICATE_PUBLIC_ID_PREFIX_LENGTH]}-"
+    )
     ca_provider: CAProvider = request.app.state.ca_provider
     ca_started_at = time.perf_counter()
     log_event(

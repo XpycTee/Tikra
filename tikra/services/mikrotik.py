@@ -357,7 +357,7 @@ class RouterOSCAProvider:
 
     @staticmethod
     def _is_tikra_certificate_name(name: str) -> bool:
-        return re.match(r"^tikra-\d+-", name) is not None
+        return re.match(r"^tikra-(?:[0-9a-f]{12}|\d+)-", name) is not None
 
     def _signing_lock(self, common_name: str | None) -> asyncio.Lock:
         key = common_name.casefold() if common_name is not None else ""

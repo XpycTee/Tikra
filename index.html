@@ -4,15 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0B131E">
-  <meta name="description" content="Tikra — a lightweight ACME Registration Authority for MikroTik RouterOS certificate infrastructure.">
-  <title>Tikra — ACME for your infrastructure</title>
+  <meta name="description" content="Open-source ACME v2 server for MikroTik RouterOS. Tikra issues certificates through your own RouterOS CA, so certbot and acme.sh work unchanged.">
+  <title>Tikra — Self-Hosted ACME Server for MikroTik RouterOS</title>
+  <link rel="canonical" href="https://xpyctee.github.io/Tikra/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Tikra">
+  <meta property="og:title" content="Tikra — Self-Hosted ACME Server for MikroTik RouterOS">
+  <meta property="og:description" content="Open-source ACME v2 registration authority that issues certificates through your own RouterOS CA. Works with certbot and acme.sh.">
+  <meta property="og:url" content="https://xpyctee.github.io/Tikra/">
+  <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Tikra — Self-Hosted ACME Server for MikroTik RouterOS">
+  <meta name="twitter:description" content="Open-source ACME v2 registration authority that issues certificates through your own RouterOS CA.">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="assets/css/style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Tikra",
+    "description": "Lightweight ACME v2 Registration Authority that signs certificates through a MikroTik RouterOS certificate authority.",
+    "url": "https://xpyctee.github.io/Tikra/",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Docker, Linux, MikroTik RouterOS",
+    "license": "https://opensource.org/licenses/MIT",
+    "codeRepository": "https://github.com/XpycTee/Tikra",
+    "programmingLanguage": "Python",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "XpycTee", "url": "https://github.com/XpycTee" }
+  }
+  </script>
 </head>
 <body>
   <header class="wrap">
     <nav class="nav" aria-label="Main navigation">
-      <a class="brand" href="#" aria-label="Tikra home">
+      <a class="brand" href="./" aria-label="Tikra home">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>
         </span>TIKRA
@@ -31,8 +59,8 @@
     <div class="wrap hero">
       <div class="hero-copy">
         <div class="eyebrow"><span class="pulse"></span> Open-source ACME Registration Authority</div>
-        <h1>Certificates,<br><span class="mint">on your terms.</span></h1>
-        <p class="lead">Bring ACME automation to your MikroTik certificate infrastructure. Tikra connects ACME clients with RouterOS, helping you automate certificate issuance while keeping control of your own environment.</p>
+        <h1>ACME certificates<br><span class="mint">for MikroTik RouterOS.</span></h1>
+        <p class="lead">Bring ACME automation to your MikroTik RouterOS certificate infrastructure. Tikra is a self-hosted ACME v2 registration authority that connects ACME clients to RouterOS, so you can automate certificate issuance while keeping control of your own environment.</p>
         <div class="actions">
           <a class="btn btn-primary" href="#start">Explore the project <span>↗</span></a>
           <a class="btn btn-secondary" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">⌘ View on GitHub</a>
@@ -76,8 +104,8 @@
     <section class="wrap" id="features">
       <div class="section-head">
         <div class="kicker">Why Tikra</div>
-        <h2>ACME automation.<br><span class="mint">Built around RouterOS.</span></h2>
-        <p class="section-desc">A focused component for environments that want ACME-compatible certificate workflows with MikroTik at the centre of their infrastructure.</p>
+        <h2>ACME v2 automation.<br><span class="mint">Built around RouterOS.</span></h2>
+        <p class="section-desc">A focused, self-hosted ACME registration authority for environments that want certificate automation with MikroTik RouterOS at the centre.</p>
       </div>
       <div class="features">
         <article class="feature">
@@ -107,7 +135,7 @@
       <div class="architecture">
         <div>
           <div class="kicker">Under the hood</div>
-          <h2>One protocol.<br><span class="mint">Two worlds connected.</span></h2>
+          <h2>How Tikra issues<br><span class="mint">a certificate.</span></h2>
           <p class="section-desc">Tikra sits between an ACME client and RouterOS. The client speaks ACME; Tikra handles the registration-authority side and coordinates with the certificate infrastructure.</p>
           <div class="steps">
             <div class="step"><span class="step-num">01</span><div><h3>ACME client creates an order</h3><p>The client starts a standard ACME certificate request.</p></div></div>
@@ -141,7 +169,7 @@
       <div class="terminal-card">
         <div>
           <div class="kicker">Get started</div>
-          <h2>Run Tikra<br><span class="mint">your way.</span></h2>
+          <h2>Install Tikra in<br><span class="mint">Docker or RouterOS.</span></h2>
           <p>Pick the setup that fits your infrastructure — Docker, Docker Compose or MikroTik containers. Point the environment variables at your RouterOS instance and start the service.</p>
           <a class="btn btn-secondary" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">Open repository ↗</a>
         </div>
@@ -216,7 +244,7 @@ volumes:
     <section class="wrap">
       <div class="github-cta">
         <div class="kicker">Open source · Community driven</div>
-        <h2>Build on <span class="mint">your infrastructure.</span></h2>
+        <h2>Open source.<br><span class="mint">MIT licensed.</span></h2>
         <p>Explore the code, follow development, report an issue or contribute to making certificate automation with RouterOS better.</p>
         <a class="btn btn-primary" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer"> <span>⌘</span> Visit Tikra on GitHub ↗</a>
       </div>
@@ -225,7 +253,7 @@ volumes:
 
   <footer>
     <div class="wrap footer-inner">
-      <a class="brand" href="#"><span class="brand-mark" aria-hidden="true">T</span>TIKRA</a>
+      <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">T</span>TIKRA</a>
       <span>Open-source ACME Registration Authority · MIT License · © <span id="year"></span></span>
       <div class="footer-links"><a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/XpycTee/Tikra/issues" target="_blank" rel="noreferrer">Issues</a></div>
     </div>

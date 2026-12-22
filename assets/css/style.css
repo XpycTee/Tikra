@@ -144,3 +144,9 @@ footer { padding:27px 0 38px; border-top:1px solid var(--line); color:var(--mute
   .footer-inner { align-items:flex-start; flex-direction:column; }
   .error-page { min-height:calc(100vh - 200px); padding:55px 0; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .arrow { animation: none; }
+  *, *::before, *::after { transition-duration: .01ms !important; }
+}

@@ -164,7 +164,7 @@ separate IPv4 and IPv6-only sockets, so the container accepts both families
 without depending on the system's dual-stack setting. Set `TIKRA_LISTEN_HOST` and
 `TIKRA_LISTEN_PORT` in `.env` to change the listener. Compose also publishes
 the configured HTTP port and the HTTPS port (`TIKRA_HTTPS_PORT`, default
-`8443`) on the host. With direct HTTPS in `routeros` mode, Tikra stores the
+`8443`) on the host. With direct HTTPS in `auto` mode, Tikra stores the
 interface certificate and key it generates in the persistent `tikra-data`
 volume under `/data/https/`. Compose sets `TIKRA_DATA_DIR=/data` and stores the
 SQLite database in that volume.
@@ -369,9 +369,9 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_LISTEN_PORT` | `8000` | Uvicorn port for `python -m tikra` and the Docker container entrypoint. Docker Compose publishes the same port on the host |
 | `TIKRA_HTTPS_ENABLED` | `false` | Enables a direct HTTPS listener alongside the HTTP listener. Requires `TIKRA_BASE_URL` with `https://` |
 | `TIKRA_HTTPS_PORT` | `8443` | HTTPS listener port when direct HTTPS is enabled. Must differ from `TIKRA_LISTEN_PORT` |
-| `TIKRA_HTTPS_CERT_MODE` | Unset | Required when HTTPS is enabled: `file` for supplied PEM files or `routeros` to issue and renew a certificate through the RouterOS CA |
-| `TIKRA_HTTPS_CERT_FILE` | Unset | Required in `file` mode. PEM certificate or chain that matches the key, covers the `TIKRA_BASE_URL` hostname, and is not expired |
-| `TIKRA_HTTPS_KEY_FILE` | Unset | Required in `file` mode. Unencrypted PEM private key matching the certificate |
+| `TIKRA_HTTPS_CERT_MODE` | Unset | Required when HTTPS is enabled: `manual` for supplied PEM files or `auto` to issue and renew a certificate through the RouterOS CA |
+| `TIKRA_HTTPS_CERT_FILE` | Unset | Required in `manual` mode. PEM certificate or chain that matches the key, covers the `TIKRA_BASE_URL` hostname, and is not expired |
+| `TIKRA_HTTPS_KEY_FILE` | Unset | Required in `manual` mode. Unencrypted PEM private key matching the certificate |
 | `TIKRA_PROXY_TRUSTED_HOSTS` | `127.0.0.1,::1` | Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory that contains `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty | Comma-separated DNS names or wildcard patterns. When empty, Tikra allows all DNS names |
@@ -424,12 +424,12 @@ For a single-instance setup without a reverse proxy, set
 TIKRA_BASE_URL=https://ra.example.test:8443
 TIKRA_HTTPS_ENABLED=true
 TIKRA_HTTPS_PORT=8443
-TIKRA_HTTPS_CERT_MODE=routeros
+TIKRA_HTTPS_CERT_MODE=auto
 ```
 
 `TIKRA_HTTPS_CERT_MODE` selects how Tikra gets the certificate:
 
-- `file` mode reads the certificate from `TIKRA_HTTPS_CERT_FILE` and the
+- `manual` mode reads the certificate from `TIKRA_HTTPS_CERT_FILE` and the
   private key from `TIKRA_HTTPS_KEY_FILE`. Both PEM files must exist and be
   readable at startup. The certificate chain must cover the `TIKRA_BASE_URL`
   hostname. Tikra accepts DNS names, wildcards, and IP addresses. The
@@ -439,11 +439,11 @@ TIKRA_HTTPS_CERT_MODE=routeros
   passphrase, Tikra fails startup with an explicit error. RouterOS
   `/certificate/export-certificate` requires a passphrase to export a private
   key, and it writes the key as an encrypted PKCS#8 key. Decrypt it to an
-  unencrypted PEM key before you use `file` mode.
+  unencrypted PEM key before you use `manual` mode.
 
   Tikra does not rewrite or reload these files. To apply a replacement
   certificate, update the files and restart Tikra.
-- `routeros` mode: Tikra issues the interface certificate through the
+- `auto` mode: Tikra issues the interface certificate through the
   configured RouterOS CA provider. It generates an RSA 2048-bit key and a
   CSR for the `TIKRA_BASE_URL` hostname, then signs the CSR through the
   existing RouterOS REST provider. The files go under
@@ -451,7 +451,7 @@ TIKRA_HTTPS_CERT_MODE=routeros
   (the certificate chain). This mode requires `TIKRA_CA_PROVIDER=routeros` and
   a DNS hostname in `TIKRA_BASE_URL`, not an IP address.
 
-In `routeros` mode, Tikra reuses an existing certificate while more than one
+In `auto` mode, Tikra reuses an existing certificate while more than one
 third of its lifetime remains. When one third or less remains, Tikra tries to
 renew the certificate. Tikra adapts the renewal check interval to the
 certificate lifetime. It checks long-lived certificates at most every 12 hours.

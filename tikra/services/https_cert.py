@@ -311,7 +311,7 @@ class HTTPSInterfaceCertificateManager:
         self.key_file = directory / "interface.key"
 
     async def ensure_certificate(self) -> CertificateState:
-        if self._settings.https_cert_mode == "file":
+        if self._settings.https_cert_mode == "manual":
             cert_file = self._settings.https_cert_file
             key_file = self._settings.https_key_file
             if cert_file is None or key_file is None:
@@ -319,7 +319,7 @@ class HTTPSInterfaceCertificateManager:
                     "HTTPS certificate and key file paths must be configured."
                 )
             info = validate_certificate_pair(cert_file, key_file, self._hostname)
-            self._log_loaded(info, "file")
+            self._log_loaded(info, "manual")
             return CertificateState(info)
 
         existing = self._read_existing()

@@ -24,7 +24,7 @@ def _parse_optional_path(raw_path: str | None) -> Path | None:
 DEFAULT_LISTEN_HOSTS = ("0.0.0.0", "::")
 DEFAULT_LISTEN_PORT = 8000
 DEFAULT_HTTPS_PORT = 8443
-HTTPS_CERT_MODES = {"file", "routeros"}
+HTTPS_CERT_MODES = {"manual", "auto"}
 
 
 def _normalize_listen_host(raw_host: str) -> str:
@@ -132,7 +132,7 @@ class Settings:
             )
 
         if self.https_cert_mode is not None and self.https_cert_mode not in HTTPS_CERT_MODES:
-            raise ValueError("TIKRA_HTTPS_CERT_MODE must be 'file' or 'routeros'.")
+            raise ValueError("TIKRA_HTTPS_CERT_MODE must be 'manual' or 'auto'.")
 
         if self.https_enabled:
             if self.https_port == self.listen_port:
@@ -150,11 +150,11 @@ class Settings:
                     "TIKRA_HTTPS_CERT_MODE is required when TIKRA_HTTPS_ENABLED=true."
                 )
 
-            if self.https_cert_mode == "file":
+            if self.https_cert_mode == "manual":
                 if self.https_cert_file is None or self.https_key_file is None:
                     raise ValueError(
                         "TIKRA_HTTPS_CERT_FILE and TIKRA_HTTPS_KEY_FILE are required "
-                        "when TIKRA_HTTPS_CERT_MODE=file."
+                        "when TIKRA_HTTPS_CERT_MODE=manual."
                     )
                 if not self.https_cert_file.is_file():
                     raise ValueError(
@@ -170,13 +170,13 @@ class Settings:
                 )
                 if effective_ca_provider != "routeros":
                     raise ValueError(
-                        "TIKRA_HTTPS_CERT_MODE=routeros requires the RouterOS CA provider."
+                        "TIKRA_HTTPS_CERT_MODE=auto requires the RouterOS CA provider."
                     )
                 hostname = self.base_url.hostname
                 if not hostname:
                     raise ValueError(
                         "TIKRA_BASE_URL must contain a hostname when "
-                        "TIKRA_HTTPS_CERT_MODE=routeros."
+                        "TIKRA_HTTPS_CERT_MODE=auto."
                     )
                 try:
                     ipaddress.ip_address(hostname)
@@ -185,7 +185,7 @@ class Settings:
                 else:
                     raise ValueError(
                         "TIKRA_BASE_URL must use a DNS hostname, not an IP address, "
-                        "when TIKRA_HTTPS_CERT_MODE=routeros."
+                        "when TIKRA_HTTPS_CERT_MODE=auto."
                     )
 
         # In whitelist mode, EAB is forcibly enabled even if TIKRA_EAB_ENABLED is not set

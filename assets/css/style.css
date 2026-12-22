@@ -88,7 +88,8 @@ h3 { margin:0 0 8px; font-size:15px; }
 .diagram-down { text-align:center; color:var(--muted); font-size:11px; padding:12px 0; }
 .router-box { margin:0 auto; max-width:220px; border-color:rgba(66,245,215,.3); }
 .terminal-section { padding-top:45px; }
-.terminal-card { display:grid; grid-template-columns:.78fr 1.22fr; gap:30px; align-items:center; border:1px solid rgba(66,245,215,.18); border-radius:24px; padding:38px; background:var(--panel); }
+.terminal-card { display:grid; grid-template-columns:.78fr 1.22fr; gap:30px; align-items:start; border:1px solid rgba(66,245,215,.18); border-radius:24px; padding:38px; background:var(--panel); }
+.terminal-card > div:first-child { align-self:start; }
 .terminal-card p { color:var(--muted); font-size:13px; }
 .terminal { min-width:0; background:#09131E; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
 .terminal .window-bar { flex-wrap:wrap; }

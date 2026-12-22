@@ -1,9 +1,9 @@
 # Tikra — Self-Hosted ACME Server for MikroTik RouterOS
 
-[![Tests](https://github.com/XpycTee/Tikra/actions/workflows/tests.yml/badge.svg)](https://github.com/XpycTee/Tikra/actions/workflows/tests.yml)
-[![Container](https://img.shields.io/badge/ghcr.io-xpyctee%2Ftikra-blue)](https://github.com/XpycTee/Tikra/pkgs/container/tikra)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/XpycTee/Tikra/releases)
+[![Tests](https://img.shields.io/github/actions/workflow/status/XpycTee/Tikra/tests.yml?branch=main&style=for-the-badge&label=tests)](https://github.com/XpycTee/Tikra/actions/workflows/tests.yml)
+[![Container](https://img.shields.io/badge/ghcr.io-xpyctee%2Ftikra-blue?style=for-the-badge)](https://github.com/XpycTee/Tikra/pkgs/container/tikra)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+[![Status: beta](https://img.shields.io/badge/status-beta-orange?style=for-the-badge)](https://github.com/XpycTee/Tikra/releases)
 
 **Website & docs:** https://xpyctee.github.io/Tikra/ · **Releases:** https://github.com/XpycTee/Tikra/releases
 

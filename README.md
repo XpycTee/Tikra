@@ -558,9 +558,9 @@ Configure the following objects before starting Tikra with the RouterOS provider
    Tikra container or host in the user's `address` field, so no other host can
    use the credentials:
 
-   > [!WARNING]
-   > Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
-   > password grants full REST access to the CA from any network host.
+> [!WARNING]
+> Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
+> password grants full REST access to the CA from any network host.
 
    ```routeros
    /user/add acme-bot address=CONTAINER_IP name=acme-bot password=... group=tikra

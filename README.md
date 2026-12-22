@@ -93,8 +93,8 @@ docker compose logs -f tikra
 ```
 
 The container listens on `0.0.0.0:8000` and `[::]:8000` by default. These are
-separate IPv4 and IPv6-only sockets, so both families are accepted without
-depending on the system's dual-stack setting. Set `TIKRA_LISTEN_HOST` and
+separate IPv4 and IPv6-only sockets, so the container accepts both families
+without depending on the system's dual-stack setting. Set `TIKRA_LISTEN_HOST` and
 `TIKRA_LISTEN_PORT` in `.env` to change the listener. Compose also publishes
 the configured HTTP port and the HTTPS port (`TIKRA_HTTPS_PORT`, default
 `8443`) on the host. With direct HTTPS in `routeros` mode, Tikra stores the
@@ -136,7 +136,7 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_EAB_HMAC_KEY` | Unset | Required when EAB is enabled or skip-validation is true. Base64url-encoded External Account Binding HMAC key |
 | `TIKRA_DEBUG` | `false` | Selects the in-memory test CA instead of RouterOS |
 | `TIKRA_CA_PROVIDER` | `routeros` | Certificate signer. Use `routeros` for an existing RouterOS CA. `dummy` is available only in debug mode |
-| `TIKRA_MIKROTIK_URL` | Unset | Required with the RouterOS provider (the default). RouterOS host URL with an optional `/rest` path. HTTPS is recommended; plain HTTP is accepted with a startup warning |
+| `TIKRA_MIKROTIK_URL` | Unset | Required with the RouterOS provider (the default). RouterOS host URL with an optional `/rest` path. HTTPS is recommended. Plain HTTP is accepted with a startup warning |
 | `TIKRA_MIKROTIK_USER` | Unset | Required with the RouterOS provider (the default). Dedicated RouterOS REST username |
 | `TIKRA_MIKROTIK_PASSWORD` | Unset | Required with the RouterOS provider (the default). Password for the RouterOS REST user |
 | `TIKRA_MIKROTIK_SIGNING_CA_NAME` | Unset | Required with the RouterOS provider (the default). Name of the CA already installed on RouterOS. RouterOS uses it to sign CSRs after ACME validation |
@@ -150,9 +150,9 @@ Boolean values use `true` or `false`. List values use commas and ignore surround
 `TIKRA_LISTEN_HOST` accepts a comma-separated list of IPv4 and IPv6 literals,
 for example `0.0.0.0`, `::`, `[::]`,
 `172.16.43.2,fd00:16:43::2`, or
-`127.0.0.1,172.16.43.2,[fd00:16:43::2]`. Hostnames, CIDR networks, and scoped
-IPv6 addresses are rejected. The plain `uvicorn` CLI with `--host` still binds
-only one address; use `python -m tikra` for configured multi-address listeners.
+`127.0.0.1,172.16.43.2,[fd00:16:43::2]`. Tikra rejects hostnames, CIDR
+networks, and scoped IPv6 addresses. The plain `uvicorn` CLI with `--host` still binds
+only one address. Use `python -m tikra` for configured multi-address listeners.
 
 When Tikra is behind a reverse proxy, set `TIKRA_PROXY_TRUSTED_HOSTS` to the
 proxy's source IP address or network (for example, `172.20.0.0/16` for a
@@ -196,10 +196,10 @@ TIKRA_HTTPS_CERT_MODE=routeros
 
   Tikra does not rewrite or reload these files. To apply a replacement
   certificate, update the files and restart Tikra.
-- `routeros` mode makes Tikra issue the interface certificate through the
+- `routeros` mode: Tikra issues the interface certificate through the
   configured RouterOS CA provider. Tikra generates an RSA 2048-bit key and a
   CSR for the `TIKRA_BASE_URL` hostname, then signs the CSR through the
-  existing RouterOS REST provider. It stores the files under
+  existing RouterOS REST provider. Tikra stores the files under
   `<TIKRA_DATA_DIR>/https/`: `interface.key` (mode `0600`) and `interface.crt`
   (the certificate chain). This mode requires `TIKRA_CA_PROVIDER=routeros` and
   a DNS hostname in `TIKRA_BASE_URL`, not an IP address.
@@ -210,10 +210,11 @@ renew the certificate. Tikra adapts the renewal check interval to the
 certificate lifetime. It checks long-lived certificates at most every 12 hours
 and checks shorter-lived certificates proportionally more often.
 
-A successful renewal updates the certificate file atomically and reloads the
-TLS context without a server restart. If renewal fails while the existing
-certificate is still valid, Tikra keeps serving it and tries again later. If no
-valid certificate exists and issuance fails, Tikra stops startup with an error.
+When renewal succeeds, Tikra updates the certificate file atomically and
+reloads the TLS context without a server restart. If renewal fails while the
+existing certificate is still valid, Tikra keeps serving it and tries again
+later. If no valid certificate exists and issuance fails, Tikra stops startup
+with an error.
 
 RouterOS certificate conflict handling still applies. Tikra revokes a previous
 Tikra certificate with the same common name before it re-issues. If a
@@ -232,7 +233,7 @@ Keep `.env` out of source control. Git ignores it, and the file may contain EAB 
 ## Logging
 
 Tikra writes logs to standard error. The container and service manager collect
-and rotate them; Tikra does not create log files. Each line has a UTC timestamp,
+and rotate them, and Tikra does not create log files. Each line has a UTC timestamp,
 level, logger name, request ID, and `key=value` fields. Every HTTP response has
 an `X-Request-ID` header. Use that ID to follow one request from the access log
 through JWS authentication, challenge validation, business state changes, and
@@ -273,13 +274,13 @@ TIKRA_LOG_LEVELS=tikra.auth=DEBUG,tikra.validation=DEBUG,tikra.ca=DEBUG
 
 Tikra does not log raw JWS envelopes or signatures, Replay-Nonce values,
 private or public JWK material, EAB secrets, challenge tokens, expected DNS TXT
-values, CSR or certificate contents, account contacts, RouterOS credentials, or
-raw RouterOS response bodies. Logs include domains, resource IDs, account IDs,
-outcomes, and timings; client IP addresses appear only at `DEBUG`. Do not enable
-request-body logging in a reverse proxy unless you have reviewed the
-corresponding credential and personal-data exposure.
+values, CSR or certificate contents, or account contacts. Logs also omit
+RouterOS credentials and raw RouterOS response bodies. Logs include domains,
+resource IDs, account IDs, outcomes, and timings. Client IP addresses appear
+only at `DEBUG`. Do not enable request-body logging in a reverse proxy unless
+you have reviewed the corresponding credential and personal-data exposure.
 
-If Uvicorn is started directly, pass `--no-access-log` as shown above. The Docker
+If you start Uvicorn directly, pass `--no-access-log` as shown above. The Docker
 entrypoint does this by default.
 
 ### RouterOS CA provider
@@ -303,8 +304,8 @@ Configure the following objects before starting Tikra with the RouterOS provider
    does not create or replace the root CA.
 2. Create a separate RouterOS user for Tikra, and set `TIKRA_MIKROTIK_USER` and
    `TIKRA_MIKROTIK_PASSWORD`. Always restrict the user to the IP address of the
-   Tikra container or host in the user's `address` field, so the credentials
-   cannot be used from another host:
+   Tikra container or host in the user's `address` field, so no other host can
+   use the credentials:
 
 > [!WARNING]
 > Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
@@ -324,8 +325,8 @@ Configure the following objects before starting Tikra with the RouterOS provider
    interface. Set `TIKRA_MIKROTIK_URL` to the `https://<host>` or
    `https://<host>/rest` URL. Restrict access to the Tikra host with RouterOS
    firewall rules. Tikra accepts a plain `http://` RouterOS URL and logs a
-   startup warning, but use plain HTTP only on a trusted private or testing
-   network because REST credentials would travel unencrypted.
+   startup warning. Use plain HTTP only on a trusted private or testing
+   network, because REST credentials would travel unencrypted.
 5. Install a trusted certificate for the RouterOS HTTPS service. Generate or
    import a server certificate for the RouterOS management hostname, or issue it
    with the root CA used by your private PKI. The certificate must match the
@@ -346,7 +347,8 @@ Configure the following objects before starting Tikra with the RouterOS provider
 
 The TLS setup for RouterOS REST is separate from ACME challenge validation. The
 ACME server and the configured domain infrastructure provide HTTP-01 and DNS-01
-trust and reachability. The root CA stored on RouterOS does not determine them.
+trust and reachability. The root CA stored on RouterOS does not affect those
+checks.
 
 Tikra uses these REST operations:
 
@@ -370,9 +372,9 @@ valid certificate with the same common name. Before retrying, Tikra revokes only
 certificates it created itself: names matching its `tikra-` certificate prefix
 with the same common name. Certificates created by RouterOS's own ACME client or
 managed manually are never revoked automatically. If a conflicting certificate
-does not belong to Tikra, issuance fails with the ACME error `rejectedIdentifier`
-and a detail that lists the conflicting certificate names, so an operator can
-remove or revoke it manually.
+does not belong to Tikra, issuance fails with the ACME error
+`rejectedIdentifier`. The problem detail lists the conflicting certificate names
+so an operator can remove or revoke the certificate manually.
 
 ## ACME flow
 
@@ -390,8 +392,8 @@ Tikra implements this flow:
 
 Public resource URLs use an opaque 32-character hexadecimal `public_id`
 (UUID4 without hyphens) for accounts, orders, authorizations, and challenges.
-Internal integer IDs are not accepted in URLs. Existing databases are migrated
-on startup and assigned `public_id` values.
+Internal integer IDs are not accepted in URLs. Tikra migrates existing
+databases on startup and assigns `public_id` values.
 
 ACME POST operations use JWS. New-account requests carry a `jwk`, and most later
 requests carry an account `kid`. Revocation accepts either the issuing
@@ -401,36 +403,37 @@ contains the base64url-encoded DER certificate and may include a revocation
 
 The directory always includes `meta.externalAccountRequired` with the value
 matching the EAB configuration. The `/key-change` endpoint implements RFC 8555
-Section 7.3.5: the outer JWS is signed with the current account key, and the
-inner JWS is signed with the new key. The request must match the account URL
+Section 7.3.5: the client signs the outer JWS with the current account key and
+the inner JWS with the new key. The request must match the account URL
 and current account key. On success, the account ID, orders, and authorizations
 remain intact, and the old account key can no longer authenticate requests. If
 the new key already belongs to another account, Tikra returns `409 Conflict`
 with that account's URL in the `Location` header.
 
 A successful key rollover returns an empty `200` response. A successful
-revocation also returns an empty `200` response; repeating it returns
+revocation also returns an empty `200` response. A repeated revocation returns
 `alreadyRevoked`. Tikra treats the revocation reason as an advisory hint.
 RouterOS's `issued-revoke` operation does not accept a reason value.
 
-After signing, Tikra matches the new RouterOS certificate to its CSR and sets
-its name to `tikra-{public_id[:12]}-{first_domain}`, using the first 12
-hexadecimal characters of the order's public ID. To revoke a certificate, Tikra
-finds that order's name prefix. This avoids ambiguity when a certificate's
-common name differs from its SANs. Because the order public ID is random, the
-certificate name does not repeat after Tikra's database is recreated, so new
-orders do not collide with old RouterOS certificate names. Legacy numeric Tikra
-certificate names are still recognized as Tikra-owned during conflict cleanup.
+After signing, Tikra matches the new RouterOS certificate to the order's CSR.
+It sets the certificate name to `tikra-{public_id[:12]}-{first_domain}`, using
+the first 12 hexadecimal characters of the order's public ID. To revoke a
+certificate, Tikra finds the name prefix from the order that issued it. This
+avoids ambiguity when a certificate's common name differs from its SANs.
+Because the order public ID is random, the certificate name does not repeat
+after you recreate Tikra's database, so new orders do not collide with old
+RouterOS certificate names. Legacy numeric Tikra certificate names are still
+recognized as Tikra-owned during conflict cleanup.
 
-When RouterOS refuses to sign a CSR because a valid certificate with the same
-common name already exists, Tikra revokes the conflicting Tikra certificates and
-retries the signing request once. This lets renewal and re-issuance work on the
-same domain, including after Tikra's state has been recreated, without removing
-RouterOS certificate entries manually. Superseded orders known to Tikra are
-marked revoked, so their `/revoke-cert` requests return `alreadyRevoked`. If the
-remaining conflict is with a certificate not created by Tikra, Tikra returns
-`rejectedIdentifier` with the conflicting certificate names in the problem
-detail.
+RouterOS refuses to sign a CSR when a valid certificate with the same common
+name already exists. In that case, Tikra revokes the conflicting Tikra
+certificates and retries the signing request once. This lets renewal and
+re-issuance work on the same domain, including after you recreate Tikra's
+state, without removing RouterOS certificate entries manually. Tikra marks
+superseded orders it knows about as revoked, so their `/revoke-cert` requests
+return `alreadyRevoked`. If the remaining conflict is with a certificate not
+created by Tikra, Tikra returns `rejectedIdentifier` with the conflicting
+certificate names in the problem detail.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |

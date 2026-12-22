@@ -1,20 +1,111 @@
-# Tikra
+# Tikra — Self-Hosted ACME Server for MikroTik RouterOS
 
-Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It implements the core ACME v2 flow for account registration, orders, authorizations, challenge validation, CSR finalization, certificate download, and account key rollover.
+[![Tests](https://github.com/XpycTee/Tikra/actions/workflows/tests.yml/badge.svg)](https://github.com/XpycTee/Tikra/actions/workflows/tests.yml)
+[![Container](https://img.shields.io/badge/ghcr.io-xpyctee%2Ftikra-blue)](https://github.com/XpycTee/Tikra/pkgs/container/tikra)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Status: beta](https://img.shields.io/badge/status-beta-orange)](https://github.com/XpycTee/Tikra/releases)
+
+**Website & docs:** https://xpyctee.github.io/Tikra/ · **Releases:** https://github.com/XpycTee/Tikra/releases
+
+Tikra is a lightweight, self-hosted ACME v2 Registration Authority (RA) built with
+FastAPI. It lets standard ACME clients such as certbot, acme.sh, lego, and
+RouterOS's built-in `/certificate/add-acme` obtain certificates signed through
+your own MikroTik RouterOS certificate authority. It implements the core ACME v2
+flow for account registration, orders, authorizations, challenge validation, CSR
+finalization, certificate download, and account key rollover.
+
+## What you get
+
+- A self-hosted ACME v2 server with `http-01` and `dns-01` validation
+- Certificates signed by your existing MikroTik RouterOS CA
+- Docker, Docker Compose, and native RouterOS container deployments
+- External Account Binding, domain allowlisting, direct HTTPS, and structured logging
+
+## Quick start
+
+The fastest path is Docker Compose with an `.env` file:
+
+```bash
+cp example.env .env
+docker compose up -d
+```
+
+Edit `.env` first to set `TIKRA_BASE_URL`, the `TIKRA_MIKROTIK_*` RouterOS CA
+settings, and `TIKRA_ALLOWED_DOMAINS`. See [Docker](#docker) for a standalone
+`docker run` example and [MikroTik container](#mikrotik-container) for running
+Tikra on RouterOS itself.
 
 > [!WARNING]
-> Tikra signs certificates through the configured RouterOS CA by default. You
+> Tikra signs certificates through the configured RouterOS CA by default, so you
 > must configure the RouterOS host, REST credentials, and an existing signing CA.
-> Restrict the dedicated RouterOS user (for example `acme-bot`) to the IP
-> address of the Tikra container or host: `/user/add acme-bot address=CONTAINER_IP`.
+> Restrict the dedicated RouterOS user (for example `acme-bot`) to the IP address
+> of the Tikra container or host: `/user/add acme-bot address=CONTAINER_IP`.
 > Without that restriction, any other host can reuse the stored credentials.
+
+## Contents
+
+<details>
+<summary>Table of contents</summary>
+
+- [What you get](#what-you-get)
+- [Quick start](#quick-start)
+- [Supported ACME clients](#supported-acme-clients)
+- [Architecture](#architecture)
+- [Docker](#docker)
+- [MikroTik container](#mikrotik-container)
+- [Configuration](#configuration)
+- [Logging](#logging)
+- [RouterOS CA provider](#routeros-ca-provider)
+- [ACME flow](#acme-flow)
+- [Health checks](#health-checks)
+- [Validation modes](#validation-modes)
+- [FAQ](#faq)
+- [Stability](#stability)
+- [Development](#development)
+- [Project layout](#project-layout)
+- [Contributing](#contributing)
+- [License](#license)
+
+</details>
+
+## Supported ACME clients
+
+Tikra implements ACME v2 (RFC 8555) and works with standard clients that accept
+a custom ACME directory URL. Configure the client with
+`http://acme.service.lan:8000/directory` (or your HTTPS URL) and make sure the
+client trusts the issuing RouterOS CA where it validates the certificate chain.
+
+- **RouterOS** — built-in `/certificate/add-acme` with `directory-url`. Requires
+  RouterOS 7.23 or later; see [MikroTik container](#mikrotik-container) for a
+  tested configuration.
+- **certbot** — `certbot certonly --server http://acme.service.lan:8000/directory ...`.
+  Use a DNS plugin for wildcard certificates.
+- **acme.sh** — `acme.sh --issue --server http://acme.service.lan:8000/directory ...`.
+- **lego** — `lego --server http://acme.service.lan:8000/directory ... run`.
+
+The ACME protocol does not replace PKI trust: certificates issued by Tikra are
+only trusted by systems that trust your RouterOS signing CA. `http-01` also
+requires the client's HTTP server to be reachable by Tikra.
+
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/architecture-light.svg">
+  <img src="docs/architecture-light.svg" width="760" alt="Tikra architecture: an ACME client sends ACME v2 requests to Tikra, which validates HTTP-01 or DNS-01 challenges and signs certificates through the RouterOS CA">
+</picture>
+
+An ACME client (RouterOS, certbot, acme.sh, or lego) talks to Tikra's ACME v2
+endpoints. Tikra validates the `http-01` or `dns-01` challenge and forwards the
+validated CSR to RouterOS over REST for signing with the configured CA. The
+client then downloads the issued certificate chain from Tikra.
 
 ## Docker
 
 Replace the example domains, RouterOS URL, credentials, and CA name before
 starting the container.
 
-### docker run
+### With docker run
 
 ```bash
 docker run -d --name tikra \
@@ -220,7 +311,7 @@ case, override the check:
     healthcheck-interval=00:00:30 healthcheck-start-period=00:01:00
 ```
 
-### Verify
+### Verify the setup
 
 Check liveness, RouterOS readiness, and the ACME directory:
 
@@ -440,10 +531,10 @@ Client IP addresses appear only at `DEBUG`. Do not enable request-body logging
 in a reverse proxy unless you review the credential and personal-data exposure
 first.
 
-If you start Uvicorn directly, pass `--no-access-log` as shown above. The Docker
-entrypoint does this by default.
+If you start Uvicorn directly, pass `--no-access-log` yourself; the Docker
+entrypoint already does this.
 
-### RouterOS CA provider
+## RouterOS CA provider
 
 Tikra signs through an existing RouterOS CA by default. Set the RouterOS URL,
 REST credentials, and the name of that CA. Tikra still runs the ACME flow and
@@ -454,7 +545,7 @@ For local development, set `TIKRA_DEBUG=true` to select the in-memory
 `DummyCAProvider`. This setting overrides `TIKRA_CA_PROVIDER`. At startup,
 Tikra rejects `TIKRA_CA_PROVIDER=dummy` unless debug mode is on.
 
-#### Preparing RouterOS
+### Preparing RouterOS
 
 Configure the following objects before starting Tikra with the RouterOS provider:
 
@@ -467,13 +558,14 @@ Configure the following objects before starting Tikra with the RouterOS provider
    Tikra container or host in the user's `address` field, so no other host can
    use the credentials:
 
-> [!WARNING]
-> Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
-> password grants full REST access to the CA from any network host.
+   > [!WARNING]
+   > Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
+   > password grants full REST access to the CA from any network host.
 
    ```routeros
    /user/add acme-bot address=CONTAINER_IP name=acme-bot password=... group=tikra
    ```
+
 3. Create a dedicated group or use an existing group with these policies:
    `rest-api`, `api`, `read`, `write`, `sensitive`, `ftp`, `policy`, and `test`.
    Assign the group to the Tikra REST user.
@@ -675,6 +767,54 @@ With `TIKRA_SKIP_VALIDATION=true`, Tikra marks newly created authorizations and 
 
 Use this mode only in isolated or trusted environments.
 
+## FAQ
+
+### Is Tikra a replacement for Let's Encrypt?
+
+No. Tikra is a self-hosted ACME Registration Authority, not a publicly trusted
+certificate authority. It lets ACME clients obtain certificates signed by your
+own MikroTik RouterOS CA. Those certificates are trusted only on systems that
+trust that CA.
+
+### Can I use certbot, acme.sh, or lego with Tikra?
+
+Yes. Point the client at Tikra's `/directory` URL, for example
+`http://acme.service.lan:8000/directory`. See
+[Supported ACME clients](#supported-acme-clients).
+
+### Does Tikra support wildcard certificates?
+
+Yes, with `dns-01` validation. Wildcard authorizations contain only the `dns-01`
+challenge; see [Validation modes](#validation-modes).
+
+### Which RouterOS versions are supported?
+
+RouterOS 7.23 or later is required to run Tikra as a RouterOS container. The
+container configuration is tested on RouterOS 7.24.8 CHR arm64.
+
+### How do clients trust certificates issued by my RouterOS CA?
+
+Import your RouterOS root CA certificate into the trust store of every system
+that must trust the issued certificates. Issued certificate chains include the
+RouterOS CA, but clients still need to trust that root.
+
+### Does Tikra support External Account Binding?
+
+Yes. Set `TIKRA_EAB_ENABLED=true` with `TIKRA_EAB_KID` and
+`TIKRA_EAB_HMAC_KEY`; see [Configuration](#configuration).
+
+### Is Tikra production-ready?
+
+Tikra is in beta (`v1.3.0-beta.2`). Test it in a lab, back up
+`<TIKRA_DATA_DIR>/tikra.db`, and review [SECURITY.md](SECURITY.md) before
+exposing it to other systems. See [Stability](#stability).
+
+## Stability
+
+Tikra is currently in **beta** (`v1.3.0-beta.2`). Configuration and APIs may
+change between beta releases; test upgrades in a lab and back up your database.
+See [Releases](https://github.com/XpycTee/Tikra/releases) for changelogs.
+
 ## Development
 
 Run the complete test suite:
@@ -709,16 +849,21 @@ Tests use `tmp_path` or in-memory/temporary databases. Avoid running test fixtur
 - `Dockerfile`, `docker-compose.yml`, and `.dockerignore`: container build and run configuration
 - `docker-entrypoint.sh`: startup configuration and data-directory checks
 
-## License
+## Contributing
 
-This project is released under the MIT License. See [LICENSE](LICENSE) for the full text.
+Contributions are welcome. Open an issue or submit a pull request, and read
+[CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow. Report security
+issues privately as described in [SECURITY.md](SECURITY.md).
 
-## Support
-
-Anyone who wants to help with development can open issues or submit pull requests.
-
-If you want to support the project financially:
+<details>
+<summary>Support the project financially</summary>
 
 - USDT (TON network): `UQCyONkweyRW7xsMdIIIXckyIgJZE4PGMw6l3vthfQ1O6VyD`
 - USDT (TRC20 network): `TH6CTQm3Hzuz4mswgDm5Bu5BkScUmp7mjz`
 - Gram: `UQCyONkweyRW7xsMdIIIXckyIgJZE4PGMw6l3vthfQ1O6VyD`
+
+</details>
+
+## License
+
+This project is released under the MIT License. See [LICENSE](LICENSE) for the full text.

@@ -9,77 +9,53 @@ Tikra is a lightweight ACME Registration Authority (RA) built with FastAPI. It i
 > address of the Tikra container or host: `/user/add acme-bot address=CONTAINER_IP`.
 > Without that restriction, any other host can reuse the stored credentials.
 
-## Features
-
-- ACME v2 directory, nonce, account, order, authorization, challenge, certificate, revoke, and key-change endpoints
-- JWS/JWK authentication with Replay-Nonce protection
-- Account key rollover with signatures by both the old and new keys
-- Directory metadata with `externalAccountRequired`
-- Optional EAB verification for account registration
-- `http-01` and `dns-01` domain ownership checks
-- Optional DNS name allowlisting, including wildcard patterns
-- Async SQLite storage with WAL and foreign-key enforcement
-- CSR signature and DNS SAN validation
-- ACME-compatible problem responses
-- RouterOS built-in ACME client compatibility
-- Optional direct HTTPS listener with manual certificate files or automatic RouterOS CA issuance and renewal
-
-## Getting started
-
-Create a virtual environment and install the development dependencies:
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -r requirements-dev.txt
-```
-
-Copy the example configuration:
-
-```bash
-cp example.env .env
-```
-
-Set a public base URL and a writable data directory. RouterOS is the default
-CA provider, so configure its URL, credentials, and CA name as described below.
-For local development, set `TIKRA_DEBUG=true` to use the in-memory test CA
-instead:
-
-```env
-TIKRA_BASE_URL=http://localhost:8000
-TIKRA_DATA_DIR=./data
-TIKRA_ALLOWED_DOMAINS=*.home.lan,test.local
-TIKRA_SKIP_VALIDATION=false
-TIKRA_DEBUG=true
-```
-
-Start Tikra with the configured listeners:
-
-```bash
-.venv/bin/python -m tikra
-```
-
-`python -m tikra` reads `TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT`, opens all
-requested sockets, and runs Uvicorn with them. It disables Uvicorn's access log
-because Tikra writes its own.
-
-For local development with auto-reload and a single address:
-
-```bash
-.venv/bin/uvicorn tikra.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-The plain `uvicorn` CLI can bind only one host. Use `python -m tikra` when
-`TIKRA_LISTEN_HOST` contains multiple addresses or when you need the configured
-dual-stack default listener.
-
-The directory is at `http://localhost:8000/directory`.
-
 ## Docker
 
-Docker Compose reads application settings from `.env`. Create the file from the
-example and configure the public base URL and RouterOS CA credentials. For local
-testing, you can enable debug mode instead:
+Replace the example domains, RouterOS URL, credentials, and CA name before
+starting the container.
+
+### docker run
+
+```bash
+docker run -d --name tikra \
+  -e TIKRA_BASE_URL=http://acme.service.lan:8000 \
+  -e TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local \
+  -e TIKRA_MIKROTIK_URL=http://192.168.88.1 \
+  -e TIKRA_MIKROTIK_USER=acme-bot \
+  -e TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET \
+  -e TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca \
+  -p 8000:8000 \
+  -v ./data:/data \
+  ghcr.io/xpyctee/tikra:latest
+```
+
+### Docker Compose
+
+```yaml
+services:
+  tikra:
+    image: ghcr.io/xpyctee/tikra:latest
+    container_name: tikra
+    environment:
+      - TIKRA_BASE_URL=http://acme.service.lan:8000
+      - TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local
+      - TIKRA_MIKROTIK_URL=http://192.168.88.1
+      - TIKRA_MIKROTIK_USER=acme-bot
+      - TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET
+      - TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca
+    ports:
+      - "8000:8000"
+    volumes:
+      - tikra-data:/data
+    restart: unless-stopped
+
+volumes:
+  tikra-data:
+```
+
+The repository's `docker-compose.yml` reads application settings from `.env`.
+Create the file from the example and configure the public base URL and RouterOS
+CA credentials. For local testing, you can enable debug mode instead:
 
 ```bash
 cp example.env .env
@@ -110,6 +86,186 @@ The container entrypoint validates the same application settings that Tikra
 uses. It then checks that it can create and write to the data directory before
 starting Uvicorn. Invalid configuration or an unwritable data directory stops
 startup with an error.
+
+## MikroTik container
+
+Tikra can run as a RouterOS container on RouterOS 7.23 or later. The example
+below mirrors the Docker configuration. It uses the `ghcr.io` image, stores
+Tikra data on `disk1`, listens on port `8000`, and reaches the RouterOS REST API
+over the local network. It is tested on CHR arm64 with RouterOS 7.24.8.
+
+Prerequisites:
+
+- the `container` package is installed and container mode is enabled in
+  device-mode. RouterOS requires physical confirmation.
+- an external disk is attached as `disk1`. Do not use the built-in storage.
+- the RouterOS signing CA `acme-signing-ca` exists, and the RouterOS REST user
+  and group are prepared as described in
+  [Preparing RouterOS](#preparing-routeros).
+- the DNS name in `TIKRA_BASE_URL` resolves to the Tikra container.
+
+### Network and DNS
+
+Create a veth, bridge, and NAT for the container network:
+
+```routeros
+/interface/veth/add name=veth-tikra address=172.20.0.2/24 gateway=172.20.0.1
+/interface/bridge/add name=docker-br
+/ip/address/add address=172.20.0.1/24 interface=docker-br
+/interface/bridge/port/add bridge=docker-br interface=veth-tikra
+/ip/firewall/nat/add chain=srcnat action=masquerade src-address=172.20.0.0/24
+```
+
+Point the ACME hostname directly at the container address. RouterOS's built-in
+ACME client requires a hostname in `directory-url`. It does not accept an IP
+literal:
+
+```routeros
+/ip/dns/static/add name=acme.service.lan address=172.20.0.2
+```
+
+Allow LAN access to the container and container access to the router as your
+firewall requires. If you want RouterOS to treat `docker-br` as a LAN interface:
+
+```routeros
+/interface/list/member/add list=LAN interface=docker-br
+```
+
+If `acme.service.lan` must resolve to the router address instead, add a
+destination NAT rule for port `8000`. Make sure RouterOS clients can reach the
+container directly or through NAT:
+
+```routeros
+/ip/firewall/nat/add chain=dstnat action=dst-nat dst-address=192.168.88.1 \
+    dst-port=8000 protocol=tcp to-addresses=172.20.0.2 to-ports=8000
+```
+
+### RouterOS REST user
+
+Create the CA provider user restricted to the container address. Tikra's
+RouterOS CA group needs the policies described in
+[Preparing RouterOS](#preparing-routeros):
+
+```routeros
+/user/group/add name=tikra policy=rest-api,api,read,write,sensitive,ftp,policy,test
+/user/add name=acme-bot group=tikra address=172.20.0.2 password="SUPER_SECRET"
+```
+
+Make sure the RouterOS web service is enabled and reachable from
+`172.20.0.2`. Plain HTTP (`TIKRA_MIKROTIK_URL=http://192.168.88.1`) works, but
+it sends REST credentials unencrypted. For HTTPS, enable `www-ssl` with a valid
+certificate, set `TIKRA_MIKROTIK_URL=https://...`, and mount the issuing CA
+certificate into the container.
+
+### Environment and persistent data
+
+Create the environment list and the persistent `/data` mount:
+
+```routeros
+/container/envs/add list=tikra-env key=TIKRA_BASE_URL value="http://acme.service.lan:8000"
+/container/envs/add list=tikra-env key=TIKRA_DATA_DIR value="/data"
+/container/envs/add list=tikra-env key=TIKRA_ALLOWED_DOMAINS value="*.service.lan,*.home.lan,test.local"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_URL value="http://192.168.88.1"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_USER value="acme-bot"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_PASSWORD value="SUPER_SECRET"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_SIGNING_CA_NAME value="acme-signing-ca"
+/container/mounts/add list=tikra-data src=disk1/tikra/data dst=/data
+```
+
+Adjust the values to match your deployment. Quote values that contain `*`,
+`!`, or other shell-like characters. `TIKRA_DATA_DIR=/data` is also the image
+default, but setting it explicitly documents the mount.
+
+### Pull and start the container
+
+Set the extraction directory on the external disk and add the container:
+
+```routeros
+/container/config/set tmpdir=disk1/tmp
+/container/add name=tikra \
+    remote-image=ghcr.io/xpyctee/tikra:latest \
+    interface=veth-tikra \
+    root-dir=disk1/images/tikra \
+    envlists=tikra-env \
+    mountlists=tikra-data \
+    logging=yes \
+    start-on-boot=yes \
+    restart-policy=always
+```
+
+If your RouterOS version does not accept the full registry name in
+`remote-image`, set `registry-url=https://ghcr.io` in `/container/config` and
+use `remote-image=xpyctee/tikra:latest`.
+
+Wait for the image download and extraction to finish (`status=stopped`), then
+start the container:
+
+```routeros
+/container/print
+/container/start tikra
+/container/print detail where name=tikra
+/log/print follow where topics~"container"
+```
+
+The first start takes about 30-45 seconds. The container shows the `R` and `H`
+flags when its healthcheck passes.
+
+Leave `TIKRA_LISTEN_HOST` at its default `0.0.0.0,::`. The image healthcheck
+probes `http://localhost:8000/livez`. If you bind only `0.0.0.0`, RouterOS may
+mark the container unhealthy because `localhost` resolves to `::1`. In that
+case, override the check:
+
+```routeros
+/container/set tikra healthcheck-cmd="wget -q --tries=1 --spider http://127.0.0.1:8000/livez" \
+    healthcheck-interval=00:00:30 healthcheck-start-period=00:01:00
+```
+
+### Verify
+
+Check liveness, RouterOS readiness, and the ACME directory:
+
+```routeros
+/tool/fetch url="http://172.20.0.2:8000/livez" output=user as-value
+/tool/fetch url="http://172.20.0.2:8000/readyz" output=user as-value
+/tool/fetch url="http://acme.service.lan:8000/directory" output=user as-value
+```
+
+`/readyz` must return `{"status":"pass","checks":{"mikrotik":{"status":"pass"}}}`.
+You can then configure the RouterOS ACME client:
+
+```routeros
+/certificate/add-acme name=tikra-test \
+    directory-url="http://acme.service.lan:8000/directory" \
+    domain-names=test.service.lan
+```
+
+### Data and updates
+
+Tikra stores its SQLite database in `disk1/tikra/data/tikra.db` through the
+`/data` mount. Stop the container before copying the files for a consistent
+backup. To update the image:
+
+```routeros
+/container/stop tikra
+/container/update tikra
+/container/start tikra
+```
+
+Removing the container with `/container/remove tikra` keeps the mounted data
+directory on `disk1`. Remove that directory only when you intend to delete the
+database.
+
+For HTTPS to RouterOS REST with a private CA, copy the CA file to RouterOS
+storage, add a read-only mount, and set `TIKRA_MIKROTIK_TLS_CA_FILE`:
+
+```routeros
+/container/mounts/add list=tikra-certs src=disk1/tikra/certs dst=/certs mode=ro
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_TLS_CA_FILE value="/certs/https-ca.crt"
+```
+
+Then include `tikra-certs` in `mountlists` (`mountlists=tikra-data,tikra-certs`)
+and change `TIKRA_MIKROTIK_URL` to `https://...`. Do not use
+`TIKRA_MIKROTIK_TLS_VERIFY=false` outside a trusted test network.
 
 ## Configuration
 
@@ -197,9 +353,9 @@ TIKRA_HTTPS_CERT_MODE=routeros
   Tikra does not rewrite or reload these files. To apply a replacement
   certificate, update the files and restart Tikra.
 - `routeros` mode: Tikra issues the interface certificate through the
-  configured RouterOS CA provider. Tikra generates an RSA 2048-bit key and a
+  configured RouterOS CA provider. It generates an RSA 2048-bit key and a
   CSR for the `TIKRA_BASE_URL` hostname, then signs the CSR through the
-  existing RouterOS REST provider. Tikra stores the files under
+  existing RouterOS REST provider. The files go under
   `<TIKRA_DATA_DIR>/https/`: `interface.key` (mode `0600`) and `interface.crt`
   (the certificate chain). This mode requires `TIKRA_CA_PROVIDER=routeros` and
   a DNS hostname in `TIKRA_BASE_URL`, not an IP address.
@@ -207,8 +363,8 @@ TIKRA_HTTPS_CERT_MODE=routeros
 In `routeros` mode, Tikra reuses an existing certificate while more than one
 third of its lifetime remains. When one third or less remains, Tikra tries to
 renew the certificate. Tikra adapts the renewal check interval to the
-certificate lifetime. It checks long-lived certificates at most every 12 hours
-and checks shorter-lived certificates proportionally more often.
+certificate lifetime. It checks long-lived certificates at most every 12 hours.
+It also checks shorter-lived certificates proportionally more often.
 
 When renewal succeeds, Tikra updates the certificate file atomically and
 reloads the TLS context without a server restart. If renewal fails while the
@@ -233,11 +389,13 @@ Keep `.env` out of source control. Git ignores it, and the file may contain EAB 
 ## Logging
 
 Tikra writes logs to standard error. The container and service manager collect
-and rotate them, and Tikra does not create log files. Each line has a UTC timestamp,
-level, logger name, request ID, and `key=value` fields. Every HTTP response has
-an `X-Request-ID` header. Use that ID to follow one request from the access log
-through JWS authentication, challenge validation, business state changes, and
-CA signing. Tikra generates the ID itself and ignores client-supplied values.
+and rotate them. Tikra does not create log files. Each line has a UTC timestamp,
+level, logger name, request ID, and `key=value` fields.
+
+Every HTTP response has an `X-Request-ID` header. Use that ID to follow one
+request from the access log through JWS authentication, challenge validation,
+business state changes, and CA signing. Tikra generates the ID itself and
+ignores client-supplied values.
 
 Use `TIKRA_LOG_LEVEL` for the default verbosity and `TIKRA_LOG_LEVELS` to enable
 details for selected components without enabling DEBUG everywhere. Logging
@@ -273,26 +431,28 @@ TIKRA_LOG_LEVELS=tikra.auth=DEBUG,tikra.validation=DEBUG,tikra.ca=DEBUG
 ```
 
 Tikra does not log raw JWS envelopes or signatures, Replay-Nonce values,
-private or public JWK material, EAB secrets, challenge tokens, expected DNS TXT
-values, CSR or certificate contents, or account contacts. Logs also omit
-RouterOS credentials and raw RouterOS response bodies. Logs include domains,
-resource IDs, account IDs, outcomes, and timings. Client IP addresses appear
-only at `DEBUG`. Do not enable request-body logging in a reverse proxy unless
-you have reviewed the corresponding credential and personal-data exposure.
+private or public JWK material, EAB secrets, challenge tokens, or expected DNS
+TXT values. It also does not log CSR or certificate contents, account contacts,
+RouterOS credentials, or raw RouterOS response bodies. Logs include domains,
+resource IDs, account IDs, outcomes, and timings.
+
+Client IP addresses appear only at `DEBUG`. Do not enable request-body logging
+in a reverse proxy unless you review the credential and personal-data exposure
+first.
 
 If you start Uvicorn directly, pass `--no-access-log` as shown above. The Docker
 entrypoint does this by default.
 
 ### RouterOS CA provider
 
-Tikra signs through an existing RouterOS CA by default. Provide the RouterOS
-URL, REST credentials, and the name of that CA. Tikra continues to run the ACME
-flow and sends each validated CSR to RouterOS for signing. Tikra does not
-create or manage the RouterOS CA.
+Tikra signs through an existing RouterOS CA by default. Set the RouterOS URL,
+REST credentials, and the name of that CA. Tikra still runs the ACME flow and
+sends each validated CSR to RouterOS for signing. Tikra does not create or
+manage the RouterOS CA.
 
 For local development, set `TIKRA_DEBUG=true` to select the in-memory
-`DummyCAProvider`. This setting overrides `TIKRA_CA_PROVIDER`. Tikra rejects
-`TIKRA_CA_PROVIDER=dummy` without debug mode at startup.
+`DummyCAProvider`. This setting overrides `TIKRA_CA_PROVIDER`. At startup,
+Tikra rejects `TIKRA_CA_PROVIDER=dummy` unless debug mode is on.
 
 #### Preparing RouterOS
 
@@ -368,9 +528,9 @@ exported files. Tikra does not delete certificates from RouterOS, so revocation
 keeps working for certificates that RouterOS reports as in use.
 
 RouterOS rejects a signing request when its certificate store already has a
-valid certificate with the same common name. Before retrying, Tikra revokes only
-certificates it created itself: names matching its `tikra-` certificate prefix
-with the same common name. Certificates created by RouterOS's own ACME client or
+valid certificate with the same common name. Before it retries, Tikra revokes
+only certificates it created itself: names matching its `tikra-` certificate
+prefix with the same common name. Certificates created by RouterOS's own ACME client or
 managed manually are never revoked automatically. If a conflicting certificate
 does not belong to Tikra, issuance fails with the ACME error
 `rejectedIdentifier`. The problem detail lists the conflicting certificate names
@@ -420,16 +580,17 @@ It sets the certificate name to `tikra-{public_id[:12]}-{first_domain}`, using
 the first 12 hexadecimal characters of the order's public ID. To revoke a
 certificate, Tikra finds the name prefix from the order that issued it. This
 avoids ambiguity when a certificate's common name differs from its SANs.
-Because the order public ID is random, the certificate name does not repeat
-after you recreate Tikra's database, so new orders do not collide with old
-RouterOS certificate names. Legacy numeric Tikra certificate names are still
+
+The order public ID is random, so the certificate name does not repeat after
+you recreate Tikra's database. This also keeps new orders from colliding with
+old RouterOS certificate names. Legacy numeric Tikra certificate names are still
 recognized as Tikra-owned during conflict cleanup.
 
 RouterOS refuses to sign a CSR when a valid certificate with the same common
 name already exists. In that case, Tikra revokes the conflicting Tikra
 certificates and retries the signing request once. This lets renewal and
-re-issuance work on the same domain, including after you recreate Tikra's
-state, without removing RouterOS certificate entries manually. Tikra marks
+re-issuance work on the same domain without removing RouterOS certificate
+entries manually. It still works after you recreate Tikra's state. Tikra marks
 superseded orders it knows about as revoked, so their `/revoke-cert` requests
 return `alreadyRevoked`. If the remaining conflict is with a certificate not
 created by Tikra, Tikra returns `rejectedIdentifier` with the conflicting
@@ -554,7 +715,7 @@ This project is released under the MIT License. See [LICENSE](LICENSE) for the f
 
 ## Support
 
-Anyone who wants to help with development is welcome to open issues or submit pull requests.
+Anyone who wants to help with development can open issues or submit pull requests.
 
 If you want to support the project financially:
 

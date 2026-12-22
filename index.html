@@ -184,58 +184,58 @@
             <button class="copy" id="copy" type="button">Copy</button>
           </div>
           <div class="tab-panel is-active" id="panel-docker" role="tabpanel" aria-labelledby="tab-docker">
-            <pre>docker run -d --name tikra \
-  -e TIKRA_BASE_URL=http://acme.service.lan:8000 \
-  -e TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local \
-  -e TIKRA_MIKROTIK_URL=http://192.168.88.1 \
-  -e TIKRA_MIKROTIK_USER=acme-bot \
-  -e TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET \
-  -e TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca \
-  -p 8000:8000 \
-  -v ./data:/data \
-  ghcr.io/xpyctee/tikra:latest</pre>
+            <pre><span class="term-prompt"><span class="prompt-user">tikra@docker</span> <span class="prompt-path">~</span> <span class="prompt-sign">%</span> </span><span class="tok-cmd">docker</span> <span class="tok-sub">run</span> <span class="tok-flag">-d</span> <span class="tok-flag">--name</span> <span class="tok-string">tikra</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_BASE_URL</span><span class="tok-punct">=</span><span class="tok-string">http://acme.service.lan:8000</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_ALLOWED_DOMAINS</span><span class="tok-punct">=</span><span class="tok-string">*.service.lan,*.home.lan,test.local</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_URL</span><span class="tok-punct">=</span><span class="tok-string">http://192.168.88.1</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_USER</span><span class="tok-punct">=</span><span class="tok-string">acme-bot</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_PASSWORD</span><span class="tok-punct">=</span><span class="tok-string">SUPER_SECRET</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span><span class="tok-punct">=</span><span class="tok-string">acme-signing-ca</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-p</span> <span class="tok-string">8000:8000</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-v</span> <span class="tok-string">./data:/data</span> <span class="tok-punct">\</span>
+  <span class="tok-string">ghcr.io/xpyctee/tikra:latest</span></pre>
           </div>
           <div class="tab-panel" id="panel-compose" role="tabpanel" aria-labelledby="tab-compose">
-            <pre>services:
-  tikra:
-    image: ghcr.io/xpyctee/tikra:latest
-    container_name: tikra
-    environment:
-      - TIKRA_BASE_URL=http://acme.service.lan:8000
-      - TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local
-      - TIKRA_MIKROTIK_URL=http://192.168.88.1
-      - TIKRA_MIKROTIK_USER=acme-bot
-      - TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET
-      - TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca
-    ports:
-      - "8000:8000"
-    volumes:
-      - tikra-data:/data
-    restart: unless-stopped
+            <pre><span class="tok-key">services</span><span class="tok-punct">:</span>
+  <span class="tok-key">tikra</span><span class="tok-punct">:</span>
+    <span class="tok-key">image</span><span class="tok-punct">:</span> <span class="tok-string">ghcr.io/xpyctee/tikra:latest</span>
+    <span class="tok-key">container_name</span><span class="tok-punct">:</span> <span class="tok-string">tikra</span>
+    <span class="tok-key">environment</span><span class="tok-punct">:</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_BASE_URL=http://acme.service.lan:8000</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_URL=http://192.168.88.1</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_USER=acme-bot</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca</span>
+    <span class="tok-key">ports</span><span class="tok-punct">:</span>
+      <span class="tok-punct">-</span> <span class="tok-punct">"</span><span class="tok-string">8000:8000</span><span class="tok-punct">"</span>
+    <span class="tok-key">volumes</span><span class="tok-punct">:</span>
+      <span class="tok-punct">-</span> <span class="tok-string">tikra-data:/data</span>
+    <span class="tok-key">restart</span><span class="tok-punct">:</span> <span class="tok-string">unless-stopped</span>
 
-volumes:
-  tikra-data:</pre>
+<span class="tok-key">volumes</span><span class="tok-punct">:</span>
+  <span class="tok-key">tikra-data</span><span class="tok-punct">:</span></pre>
           </div>
           <div class="tab-panel" id="panel-mikrotik" role="tabpanel" aria-labelledby="tab-mikrotik">
-            <pre>/container/envs/add list=tikra-env key=TIKRA_BASE_URL value="http://acme.service.lan:8000"
-/container/envs/add list=tikra-env key=TIKRA_ALLOWED_DOMAINS value="*.service.lan,*.home.lan,test.local"
-/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_URL value="http://192.168.88.1"
-/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_USER value="acme-bot"
-/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_PASSWORD value="SUPER_SECRET"
-/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_SIGNING_CA_NAME value="acme-signing-ca"
+            <pre><span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_BASE_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://acme.service.lan:8000</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_ALLOWED_DOMAINS</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">*.service.lan,*.home.lan,test.local</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://192.168.88.1</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_USER</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">acme-bot</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_PASSWORD</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">SUPER_SECRET</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">acme-signing-ca</span><span class="tok-punct">"</span>
 
-/container/config/set tmpdir=disk1/tmp
-/container/mounts/add list=tikra-data src=disk1/tikra/data dst=/data
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/config/set</span> <span class="tok-flag">tmpdir</span><span class="tok-punct">=</span><span class="tok-string">disk1/tmp</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/mounts/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-data</span> <span class="tok-flag">src</span><span class="tok-punct">=</span><span class="tok-string">disk1/tikra/data</span> <span class="tok-flag">dst</span><span class="tok-punct">=</span><span class="tok-string">/data</span>
 
-/container/add name=tikra \
-    remote-image=ghcr.io/xpyctee/tikra:latest \
-    interface=veth-tikra \
-    root-dir=disk1/images/tikra \
-    envlists=tikra-env \
-    mountlists=tikra-data \
-    logging=yes \
-    start-on-boot=yes
-/container/start tikra</pre>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/add</span> <span class="tok-flag">name</span><span class="tok-punct">=</span><span class="tok-string">tikra</span> <span class="tok-punct">\</span>
+    <span class="tok-flag">remote-image</span><span class="tok-punct">=</span><span class="tok-string">ghcr.io/xpyctee/tikra:latest</span> <span class="tok-punct">\</span>
+    <span class="tok-flag">interface</span><span class="tok-punct">=</span><span class="tok-string">veth-tikra</span> <span class="tok-punct">\</span>
+    <span class="tok-flag">root-dir</span><span class="tok-punct">=</span><span class="tok-string">disk1/images/tikra</span> <span class="tok-punct">\</span>
+    <span class="tok-flag">envlists</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-punct">\</span>
+    <span class="tok-flag">mountlists</span><span class="tok-punct">=</span><span class="tok-string">tikra-data</span> <span class="tok-punct">\</span>
+    <span class="tok-flag">logging</span><span class="tok-punct">=</span><span class="tok-string">yes</span> <span class="tok-punct">\</span>
+    <span class="tok-flag">start-on-boot</span><span class="tok-punct">=</span><span class="tok-string">yes</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/start</span> <span class="tok-string">tikra</span></pre>
           </div>
         </div>
       </div>

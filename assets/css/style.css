@@ -102,8 +102,20 @@ h3 { margin:0 0 8px; font-size:15px; }
 .tab-panel.is-active { display:block; }
 .terminal .copy { margin-left:auto; }
 .prompt { color:var(--mint); }
-.copy { float:right; border:1px solid var(--line); color:var(--muted); background:transparent; border-radius:7px; padding:4px 8px; font-size:10px; cursor:pointer; }
-.copy:hover { color:var(--mint); border-color:var(--mint); }
+.term-prompt { user-select:none; -webkit-user-select:none; }
+.prompt-user { color:var(--mint); font-weight:700; }
+.prompt-path { color:var(--muted); }
+.prompt-sign { color:var(--text); }
+.tok-cmd { color:var(--mint); font-weight:700; }
+.tok-sub { color:var(--text); font-weight:600; }
+.tok-key { color:var(--mint); }
+.tok-flag { color:var(--muted); }
+.tok-var { color:#9AF7E7; }
+.tok-string { color:var(--text); }
+.tok-punct { color:#657B94; }
+.copy { float:right; border:1px solid rgba(66,245,215,.55); color:var(--mint); background:rgba(66,245,215,.12); border-radius:7px; padding:4px 9px; font-size:10px; font-weight:700; cursor:pointer; transition:.2s ease; }
+.copy:hover { color:#07131B; border-color:var(--mint); background:var(--mint); box-shadow:0 0 18px rgba(66,245,215,.3); }
+.copy:focus-visible { outline:2px solid var(--mint); outline-offset:2px; }
 .github-cta { text-align:center; padding:60px 25px; border:1px solid rgba(66,245,215,.2); border-radius:24px; background:var(--panel); }
 .github-cta p { max-width:530px; margin:0 auto 25px; color:var(--muted); }
 footer { padding:27px 0 38px; border-top:1px solid var(--line); color:var(--muted); font-size:11px; }

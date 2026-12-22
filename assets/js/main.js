@@ -37,7 +37,10 @@ const copy = document.getElementById('copy');
 if (copy) {
   copy.addEventListener('click', async () => {
     const activePanel = document.querySelector('.tab-panel.is-active');
-    const text = activePanel ? activePanel.querySelector('pre').textContent : '';
+    const pre = activePanel ? activePanel.querySelector('pre') : null;
+    const clone = pre ? pre.cloneNode(true) : null;
+    if (clone) clone.querySelectorAll('.term-prompt').forEach(prompt => prompt.remove());
+    const text = clone ? clone.textContent : '';
     try {
       await navigator.clipboard.writeText(text);
       copy.textContent = 'Copied!';

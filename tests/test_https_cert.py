@@ -82,7 +82,7 @@ def _routeros_https_settings(tmp_path: Path) -> Settings:
         mikrotik_password="test-password",
         mikrotik_signing_ca_name="MyRootCA",
         https_enabled=True,
-        https_cert_mode="routeros",
+        https_cert_mode="auto",
         https_port=8443,
     )
 
@@ -93,7 +93,7 @@ def _file_https_settings(tmp_path: Path, cert_file: Path, key_file: Path) -> Set
         data_dir=tmp_path / "data",
         debug=True,
         https_enabled=True,
-        https_cert_mode="file",
+        https_cert_mode="manual",
         https_cert_file=cert_file,
         https_key_file=key_file,
         https_port=8443,

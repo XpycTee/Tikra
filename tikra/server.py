@@ -188,7 +188,7 @@ async def _serve_dual(
         if http_server.should_exit:
             return
 
-        if settings.https_cert_mode == "routeros":
+        if settings.https_cert_mode == "auto":
             renewal_task = asyncio.create_task(
                 _renew_certificate_loop(
                     HTTPSInterfaceCertificateManager(settings),

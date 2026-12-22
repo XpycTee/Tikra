@@ -113,7 +113,7 @@ No formatter or linter is currently configured in the repository. Do not introdu
 - Replay nonce values are consumed and must not be reusable.
 - Domain identifiers support DNS names and wildcard patterns from `TIKRA_ALLOWED_DOMAINS`.
 - With `TIKRA_SKIP_VALIDATION=true`, authorizations and orders become ready immediately. This mode forces EAB and remains subject to domain allowlisting.
-- Direct HTTPS is optional (`TIKRA_HTTPS_ENABLED`, default false). When enabled, `tikra/server.py` runs HTTP and HTTPS listeners in one event loop. `TIKRA_HTTPS_CERT_MODE=file` validates supplied PEM cert/key files; `routeros` issues and renews a certificate for the `TIKRA_BASE_URL` hostname through the RouterOS CA provider under `<TIKRA_DATA_DIR>/https/` when one third of the certificate lifetime remains.
+- Direct HTTPS is optional (`TIKRA_HTTPS_ENABLED`, default false). When enabled, `tikra/server.py` runs HTTP and HTTPS listeners in one event loop. `TIKRA_HTTPS_CERT_MODE=manual` validates supplied PEM cert/key files; `auto` issues and renews a certificate for the `TIKRA_BASE_URL` hostname through the RouterOS CA provider under `<TIKRA_DATA_DIR>/https/` when one third of the certificate lifetime remains.
 
 ## Build and Deployment
 

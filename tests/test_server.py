@@ -95,7 +95,7 @@ def _https_file_settings(tmp_path: Path) -> Settings:
         data_dir=tmp_path / "data",
         debug=True,
         https_enabled=True,
-        https_cert_mode="file",
+        https_cert_mode="manual",
         https_cert_file=cert_file,
         https_key_file=key_file,
     )

@@ -5,45 +5,63 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0B131E">
   <meta name="robots" content="noindex, follow">
-  <meta name="description" content="Page not found — Tikra.">
-  <title>404 — Tikra</title>
+  <meta name="description" content="Page not found. Tikra.">
+  <title>Page not found: Tikra</title>
   <link rel="icon" type="image/svg+xml" href="/Tikra/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500&family=Space+Grotesk:wght@600&display=swap">
   <link rel="stylesheet" href="/Tikra/assets/css/style.css">
+  <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-  <header class="wrap">
-    <nav class="nav" aria-label="Main navigation">
+  <header class="site-head">
+    <nav class="container nav" aria-label="Main navigation">
       <a class="brand" href="/Tikra/" aria-label="Tikra home">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>
-        </span>TIKRA
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>
+        </span>
+        <span class="brand-word">TIKRA</span>
       </a>
-      <button class="menu" id="menu" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+      <button class="menu" id="menu" type="button" aria-label="Toggle navigation" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
       <div class="nav-links" id="navLinks">
         <a href="/Tikra/#features">Features</a>
         <a href="/Tikra/#architecture">How it works</a>
         <a href="/Tikra/#start">Get started</a>
-        <a class="nav-cta" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub ↗</a>
+        <a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a>
       </div>
     </nav>
   </header>
 
-  <main class="wrap error-page">
-    <div class="error-code" aria-hidden="true">404</div>
-    <div class="kicker">Page not found</div>
-    <h1>This route <span class="mint">doesn't exist.</span></h1>
-    <p class="lead">The page you're looking for may have moved or was never here. Head back to the main page or explore the project on GitHub.</p>
-    <div class="actions">
-      <a class="btn btn-primary" href="/Tikra/"> <span>←</span> Back to home</a>
-      <a class="btn btn-secondary" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">⌘ View on GitHub</a>
-    </div>
+  <main id="main">
+    <section class="error-page" aria-labelledby="error-title">
+      <div class="container">
+        <div class="error-code" aria-hidden="true">404</div>
+        <h1 id="error-title">Page not found.</h1>
+        <p class="lead">This route doesn’t exist. The page you’re looking for may have moved or was never here. Head back to the main page or explore the project on GitHub.</p>
+        <div class="actions">
+          <a class="btn btn--primary" href="/Tikra/">Back to home</a>
+          <a class="btn btn--quiet" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">View on GitHub</a>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <footer>
-    <div class="wrap footer-inner">
-      <a class="brand" href="/Tikra/"><span class="brand-mark" aria-hidden="true">T</span>TIKRA</a>
-      <span>Open-source ACME Registration Authority · MIT License · © <span id="year"></span></span>
-      <div class="footer-links"><a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/XpycTee/Tikra/issues" target="_blank" rel="noreferrer">Issues</a></div>
+  <footer class="site-foot">
+    <div class="container footer-inner">
+      <a class="brand brand--foot" href="/Tikra/" aria-label="Tikra home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>
+        </span>
+        <span class="brand-word">TIKRA</span>
+      </a>
+      <p class="footer-line">Open-source ACME Registration Authority. MIT License. © <span id="year"></span></p>
+      <div class="footer-links">
+        <a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="https://github.com/XpycTee/Tikra/issues" target="_blank" rel="noreferrer">Issues</a>
+      </div>
     </div>
   </footer>
   <script src="/Tikra/assets/js/main.js" defer></script>

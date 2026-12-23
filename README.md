@@ -374,13 +374,14 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_HTTPS_KEY_FILE` | Unset | Required in `manual` mode. Unencrypted PEM private key matching the certificate |
 | `TIKRA_PROXY_TRUSTED_HOSTS` | `127.0.0.1,::1` | Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory that contains `tikra.db` |
-| `TIKRA_ALLOWED_DOMAINS` | Empty | Comma-separated DNS names or wildcard patterns. When empty, Tikra allows all DNS names |
+| `TIKRA_ALLOWED_DOMAINS` | Empty | Comma-separated DNS names or `*.` wildcard patterns. A `*.example.test` pattern matches exactly one subdomain label (`www.example.test`) and the wildcard identifier `*.example.test`, not the apex or deeper subdomains. When empty, Tikra allows all DNS names |
 | `TIKRA_DNS_RESOLVERS` | Empty | Comma-separated IPv4 or IPv6 DNS resolver addresses. When empty, Tikra uses the system resolvers |
-| `TIKRA_CERTIFICATE_VALIDITY_DAYS` | `90` | Validity period in days for issued certificates. RouterOS may limit it to the signing CA's remaining validity |
+| `TIKRA_CERTIFICATE_VALIDITY_DAYS` | `90` | Default validity period in days for issued certificates. An EAB profile can override it. RouterOS may limit it to the signing CA's remaining validity |
 | `TIKRA_SKIP_VALIDATION` | `false` | Marks authorizations ready immediately and disables challenge checks |
-| `TIKRA_EAB_ENABLED` | `false` | Requires External Account Binding for new accounts |
-| `TIKRA_EAB_KID` | Unset | Required when EAB is enabled or skip-validation is true. External Account Binding key identifier |
-| `TIKRA_EAB_HMAC_KEY` | Unset | Required when EAB is enabled or skip-validation is true. Base64url-encoded External Account Binding HMAC key |
+| `TIKRA_EAB_ENABLED` | `false` | Requires External Account Binding for new accounts. EAB is always required when skip-validation is true. An existing EAB YAML file takes priority over `TIKRA_EAB_KID` / `TIKRA_EAB_HMAC_KEY` |
+| `TIKRA_EAB_CONFIG_PATH` | `/config/eab.yml` | Optional multi-profile EAB YAML path. The file is required when the path is explicitly configured. The file is reloaded when its modification time or size changes. See [External Account Binding profiles](#external-account-binding-profiles) |
+| `TIKRA_EAB_KID` | Unset | Simple single-key EAB key identifier. Required when EAB or skip-validation is active and no EAB YAML file is present. Ignored when the YAML file exists |
+| `TIKRA_EAB_HMAC_KEY` | Unset | Simple single-key EAB HMAC key, base64url-encoded. Must decode to at least 32 bytes. Required when EAB or skip-validation is active and no EAB YAML file is present. Ignored when the YAML file exists |
 | `TIKRA_DEBUG` | `false` | Selects the in-memory test CA instead of RouterOS |
 | `TIKRA_CA_PROVIDER` | `routeros` | Certificate signer. Use `routeros` for an existing RouterOS CA. `dummy` is available only in debug mode |
 | `TIKRA_MIKROTIK_URL` | Unset | Required with the RouterOS provider (the default). RouterOS host URL with an optional `/rest` path. HTTPS is recommended. Plain HTTP is accepted with a startup warning |
@@ -475,7 +476,68 @@ not redirect HTTP requests to HTTPS.
 > [!IMPORTANT]
 > When `TIKRA_SKIP_VALIDATION=true`, Tikra automatically requires EAB and keeps domain allowlisting active. Use skip-validation mode only for trusted testing.
 
-Keep `.env` out of source control. Git ignores it, and the file may contain EAB secrets.
+Keep `.env` out of source control. Git ignores it and `config/eab.yml`, and the files may contain EAB secrets.
+
+### External Account Binding profiles
+
+EAB has three modes:
+
+1. **Disabled (default):** `TIKRA_EAB_ENABLED=false`. Registration does not
+   require EAB. Orders use `TIKRA_CERTIFICATE_VALIDITY_DAYS` and
+   `TIKRA_ALLOWED_DOMAINS` for every account.
+2. **Simple single-key EAB:** `TIKRA_EAB_ENABLED=true`, no EAB YAML file
+   exists, and `TIKRA_EAB_KID` and `TIKRA_EAB_HMAC_KEY` are both set. Accounts
+   must present a valid EAB binding for that key, and Tikra stores the `kid` on
+   the account.
+3. **Multi-profile EAB:** `TIKRA_EAB_ENABLED=true` and an EAB YAML file exists
+   at `TIKRA_EAB_CONFIG_PATH` (default `/config/eab.yml`). The YAML file takes
+   priority over `TIKRA_EAB_KID` and `TIKRA_EAB_HMAC_KEY`; ignored env keys log
+   a warning. An explicitly configured path that does not exist is a startup
+   error.
+
+`TIKRA_SKIP_VALIDATION=true` always requires EAB and uses the same YAML and
+env-key selection rules. Without EAB credentials or a YAML file, startup fails.
+
+Copy `config/eab.example.yml` to `config/eab.yml`, replace every `hmac_key`
+with a base64url-encoded secret, and mount it into the container:
+
+```yaml
+services:
+  tikra:
+    volumes:
+      - ./config:/config:ro
+```
+
+Each profile has:
+
+- `kid` (required): non-empty, unique, case-sensitive key identifier.
+- `hmac_key` (required): base64url-encoded HMAC key that must decode to at least
+  32 bytes. Never commit real keys.
+- `days_valid` (optional): positive certificate lifetime in days. When omitted,
+  Tikra uses `TIKRA_CERTIFICATE_VALIDITY_DAYS`.
+- `allowed_domains` (optional): list of DNS names or `*.` wildcard patterns.
+  A non-empty list replaces `TIKRA_ALLOWED_DOMAINS` for accounts bound to that
+  profile. Omit it or set `[]` to inherit `TIKRA_ALLOWED_DOMAINS`.
+
+The YAML file is validated strictly at startup: unknown keys, duplicate keys,
+duplicate `kid` values, an empty `profiles` list, invalid base64url keys, and
+invalid domain patterns are errors. The file is watched for modification-time
+or size changes on `newAccount`, `newOrder`, and `finalize` requests without a
+restart. A valid change replaces the active profiles. An invalid reload keeps
+the last valid profiles and logs an error. Deleting the file removes all
+profiles until it is recreated.
+
+Account and order behavior:
+
+- `newAccount` requires a valid EAB binding for one active profile when
+  creating an account. Tikra stores the profile `kid` on the account. Existing
+  accounts are returned idempotently without checking EAB again; legacy
+  accounts without a stored `kid` must present a valid EAB binding once to bind
+  one. An account whose profile was removed is rejected with `unauthorized`.
+- `newOrder` and `finalize` require the account's stored `kid` to exist in the
+  active profiles. Removed or missing profiles are rejected with `unauthorized`.
+  `newOrder` enforces the profile's effective domain allowlist, and certificate
+  signing uses the profile's `days_valid`.
 
 ## Logging
 
@@ -763,7 +825,7 @@ _acme-challenge.<domain>
 
 ### Skip-validation mode
 
-With `TIKRA_SKIP_VALIDATION=true`, Tikra marks newly created authorizations and orders ready immediately. Tikra requires EAB credentials and still enforces `TIKRA_ALLOWED_DOMAINS`.
+With `TIKRA_SKIP_VALIDATION=true`, Tikra marks newly created authorizations and orders ready immediately. Tikra requires EAB credentials or an EAB YAML profile and still enforces the domain allowlist.
 
 Use this mode only in isolated or trusted environments.
 
@@ -801,7 +863,9 @@ RouterOS CA, but clients still need to trust that root.
 ### Does Tikra support External Account Binding?
 
 Yes. Set `TIKRA_EAB_ENABLED=true` with `TIKRA_EAB_KID` and
-`TIKRA_EAB_HMAC_KEY`; see [Configuration](#configuration).
+`TIKRA_EAB_HMAC_KEY` for a single profile, or provide a multi-profile file at
+`TIKRA_EAB_CONFIG_PATH` (default `/config/eab.yml`); see
+[External Account Binding profiles](#external-account-binding-profiles).
 
 ### Is Tikra production-ready?
 

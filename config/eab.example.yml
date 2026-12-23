@@ -1,0 +1,26 @@
+# Example file only. Replace every hmac_key with a secret that decodes to at
+# least 32 bytes before use.
+profiles:
+  # Automatic renewal for MikroTik routers
+  - kid: "mikrotik-routers"
+    hmac_key: "dGhpcyBpcyBhIHNlY3JldCBrZXkgZm9yIG1pa3JvdGlr"
+    days_valid: 90
+    allowed_domains:
+      - "*.router.local"
+      - "*.vpn.local"
+
+  # Long-lived certificates for printers, NAS, and IPMI
+  - kid: "static-devices"
+    hmac_key: "YW5vdGhlciBzZWNyZXQga2V5IGZvciBwcmludGVycyE"
+    days_valid: 730
+    allowed_domains:
+      - "*.printer.local"
+      - "*.ipmi.local"
+      - "nas.local"
+
+  # Universal profile without an additional domain restriction.
+  # Omit allowed_domains or set [] to inherit TIKRA_ALLOWED_DOMAINS.
+  - kid: "unrestricted-admin"
+    hmac_key: "YWRtaW4ga2V5IHdpdGhvdXQgZG9tYWluIGxpbWl0cyEh"
+    days_valid: 365
+    allowed_domains: []

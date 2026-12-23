@@ -1,5 +1,4 @@
 import base64
-import fnmatch
 import hashlib
 import logging
 import time
@@ -7,6 +6,7 @@ import time
 import dns.asyncresolver
 import httpx2
 
+from tikra.core.domains import domain_matches_pattern
 from tikra.core.exceptions import AcmeError
 from tikra.core.logging import log_event
 
@@ -14,7 +14,11 @@ logger = logging.getLogger("tikra.validation")
 
 
 def is_domain_allowed(domain: str, allowed_patterns: tuple[str, ...]) -> bool:
-    """Checks whether the domain matches the mask from TIKRA_ALLOWED_DOMAINS."""
+    """Checks whether the domain matches an allowlist pattern.
+
+    A leading ``*.`` pattern matches exactly one subdomain label (and the
+    wildcard identifier itself), not the apex or deeper subdomains.
+    """
     if not allowed_patterns:
         log_event(
             logger,
@@ -26,13 +30,11 @@ def is_domain_allowed(domain: str, allowed_patterns: tuple[str, ...]) -> bool:
         )
         return True
 
-    # We remove the "*." prefix when checking the wildcard name itself, if the mask is "*.home.lan"
-    clean_domain = domain.removeprefix("*.").lower()
     for pattern in allowed_patterns:
         clean_pattern = pattern.strip().lower()
         if not clean_pattern:
             continue
-        if fnmatch.fnmatch(domain.lower(), clean_pattern) or fnmatch.fnmatch(clean_domain, clean_pattern.removeprefix("*.")):
+        if domain_matches_pattern(domain, clean_pattern):
             log_event(
                 logger,
                 logging.DEBUG,

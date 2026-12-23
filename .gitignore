@@ -289,3 +289,6 @@ $RECYCLE.BIN/
 
 # Local application data and SQLite databases
 data/
+
+# Local EAB profiles containing HMAC secrets
+config/eab.yml

@@ -143,6 +143,31 @@ def test_verify_eab_accepts_matching_client_jwk() -> None:
     )
 
 
+def test_verify_eab_rejects_hmac_key_shorter_than_32_bytes() -> None:
+    client_key = generate_key("EC", "P-256", private=False)
+    hmac_key = b"test-eab-secret-that-is-long-enough"
+    envelope = _signed_jws(
+        json.dumps(client_key.as_dict(private=False)).encode(),
+        OctKey.import_key(hmac_key),
+        {
+            "alg": "HS256",
+            "kid": "test-account-key",
+            "url": "https://ra.example.test/account",
+        },
+    )
+
+    with pytest.raises(AcmeError, match="at least 32 bytes") as exc_info:
+        verify_eab(
+            eab_envelope=envelope,
+            expected_kid="test-account-key",
+            hmac_key_b64=_b64url(b"short-eab-key"),
+            expected_url="https://ra.example.test/account",
+            client_jwk_thumbprint=client_key.thumbprint(),
+        )
+
+    assert exc_info.value.error_type == "unauthorized"
+
+
 @pytest.mark.parametrize(
     ("header_change", "expected_error"),
     [

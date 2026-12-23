@@ -50,6 +50,8 @@ class CAProvider(Protocol):
         self,
         csr_der: bytes,
         certificate_name: str,
+        *,
+        validity_days: int | None = None,
     ) -> SigningResult:
         """Sign a DER-encoded CSR and return the certificate chain."""
         ...
@@ -89,9 +91,14 @@ class DummyCAProvider:
         self,
         csr_der: bytes,
         certificate_name: str,
+        *,
+        validity_days: int | None = None,
     ) -> SigningResult:
         csr = x509.load_der_x509_csr(csr_der)
         now = datetime.now(timezone.utc)
+        effective_validity_days = (
+            validity_days if validity_days is not None else self._validity_days
+        )
 
         builder = (
             x509.CertificateBuilder()
@@ -100,7 +107,7 @@ class DummyCAProvider:
             .public_key(csr.public_key())
             .serial_number(x509.random_serial_number())
             .not_valid_before(now - timedelta(minutes=5))
-            .not_valid_after(now + timedelta(days=self._validity_days))
+            .not_valid_after(now + timedelta(days=effective_validity_days))
         )
 
         try:
@@ -173,7 +180,14 @@ class RouterOSCAProvider:
         self,
         csr_der: bytes,
         certificate_name: str,
+        *,
+        validity_days: int | None = None,
     ) -> SigningResult:
+        effective_validity_days = (
+            validity_days
+            if validity_days is not None
+            else self._settings.certificate_validity_days
+        )
         try:
             csr = x509.load_der_x509_csr(csr_der)
         except ValueError as exc:
@@ -219,7 +233,11 @@ class RouterOSCAProvider:
                     },
                 )
                 try:
-                    await self._sign_certificate_request(client, csr_file)
+                    await self._sign_certificate_request(
+                        client,
+                        csr_file,
+                        effective_validity_days,
+                    )
                 except RouterOSCAError as exc:
                     if not self._is_duplicate_common_name_error(exc):
                         raise
@@ -246,7 +264,11 @@ class RouterOSCAProvider:
                         certificates=",".join(revoked_names),
                     )
                     try:
-                        await self._sign_certificate_request(client, csr_file)
+                        await self._sign_certificate_request(
+                            client,
+                            csr_file,
+                            effective_validity_days,
+                        )
                     except RouterOSCAError as retry_exc:
                         if self._is_duplicate_common_name_error(retry_exc):
                             raise RouterOSCertificateConflictError(
@@ -331,6 +353,7 @@ class RouterOSCAProvider:
         self,
         client: httpx2.AsyncClient,
         csr_file: str,
+        validity_days: int,
     ) -> None:
         await self._request(
             client,
@@ -339,7 +362,7 @@ class RouterOSCAProvider:
             json_body={
                 "file-name": csr_file,
                 "ca": self._settings.mikrotik_signing_ca_name or "",
-                "days-valid": str(self._settings.certificate_validity_days),
+                "days-valid": str(validity_days),
             },
         )
 

@@ -65,6 +65,52 @@ async def test_dummy_ca_signs_csr_and_preserves_san() -> None:
 
 
 @pytest.mark.asyncio
+async def test_dummy_ca_sign_csr_uses_requested_validity_override() -> None:
+    provider = DummyCAProvider(validity_days=30)
+
+    result = await provider.sign_csr(
+        _make_csr("www.example.test", include_san=True),
+        "tikra-2-www.example.test",
+        validity_days=12,
+    )
+    leaf = x509.load_pem_x509_certificate(result.chain_pem.encode())
+
+    lifetime = leaf.not_valid_after_utc - leaf.not_valid_before_utc
+    assert timedelta(days=12) < lifetime <= timedelta(days=12, minutes=6)
+
+
+@pytest.mark.asyncio
+async def test_routeros_sign_request_uses_requested_validity_override() -> None:
+    provider = RouterOSCAProvider(_routeros_settings())
+    captured: dict[str, object] = {}
+
+    async def fake_request(
+        client,
+        method,
+        path,
+        *,
+        json_body=None,
+        params=None,
+    ):
+        captured.update(method=method, path=path, json_body=json_body)
+        return httpx2.Response(200, json=[])
+
+    provider._request = fake_request
+
+    await provider._sign_certificate_request(object(), "test.csr", 12)
+
+    assert captured == {
+        "method": "POST",
+        "path": "/certificate/sign-certificate-request",
+        "json_body": {
+            "file-name": "test.csr",
+            "ca": "MyRootCA",
+            "days-valid": "12",
+        },
+    }
+
+
+@pytest.mark.asyncio
 async def test_dummy_ca_signs_csr_without_san() -> None:
     provider = DummyCAProvider()
 

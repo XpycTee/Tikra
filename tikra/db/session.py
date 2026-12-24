@@ -67,6 +67,16 @@ async def init_db(engine: AsyncEngine) -> None:
             await conn.exec_driver_sql(
                 "ALTER TABLE orders ADD COLUMN revoked_at DATETIME"
             )
+        result = await conn.exec_driver_sql("PRAGMA table_info(accounts)")
+        account_columns = {row[1] for row in result}
+        if "eab_kid" not in account_columns:
+            await conn.exec_driver_sql(
+                "ALTER TABLE accounts ADD COLUMN eab_kid VARCHAR(255)"
+            )
+        await conn.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_accounts_eab_kid "
+            "ON accounts (eab_kid)"
+        )
         for table in _PUBLIC_ID_TABLES:
             await _migrate_public_id(conn, table)
 

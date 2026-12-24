@@ -45,6 +45,7 @@ async def test_init_db_creates_schema_and_enables_sqlite_foreign_keys(
         assert foreign_keys.scalar_one() == 1
         assert journal_mode.scalar_one().lower() == "wal"
         assert "revoked_at" in {row[1] for row in order_columns}
+        assert "eab_kid" in public_id_columns["accounts"]
         for columns in public_id_columns.values():
             assert "public_id" in columns
         assert any(
@@ -94,8 +95,15 @@ async def test_init_db_migrates_existing_orders_table(tmp_path: Path) -> None:
             indexes = (
                 await connection.exec_driver_sql("PRAGMA index_list(orders)")
             ).all()
+            account_columns = {
+                row[1]
+                for row in (
+                    await connection.exec_driver_sql("PRAGMA table_info(accounts)")
+                ).all()
+            }
         assert "revoked_at" in columns
         assert "public_id" in columns
+        assert "eab_kid" in account_columns
         public_ids = [row[1] for row in rows]
         assert [row[0] for row in rows] == [7, 8]
         assert all(public_id is not None and len(public_id) == 32 for public_id in public_ids)

@@ -28,6 +28,11 @@ class Account(Base):
     jwk_thumbprint: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     # The original public key of the client in JSON string format
     jwk_json: Mapped[str] = mapped_column(Text, nullable=False)
+    eab_kid: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+    )
     # Status per RFC 8555: "valid" | "deactivated" | "revoked"
     status: Mapped[str] = mapped_column(String(20), default="valid", nullable=False)
     # Contact list, e.g. ["mailto:admin@example.com"]

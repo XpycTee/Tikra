@@ -1,14 +1,20 @@
 from dataclasses import dataclass, field
 import ipaddress
+import logging
 from pathlib import Path
 from urllib.parse import ParseResult, urlparse, urlunparse
 
 from environs import Env
 
+from tikra.core.domains import normalize_domain_patterns
+from tikra.core.eab import EabProfile, load_eab_profiles
 from tikra.core.logging import normalize_log_level, normalize_log_levels
 
 env = Env()
 env.read_env()
+logger = logging.getLogger("tikra.app")
+
+DEFAULT_EAB_CONFIG_PATH = Path("/config/eab.yml")
 
 
 def _parse_clean_list(raw_items: list[str]) -> tuple[str, ...]:
@@ -84,7 +90,9 @@ class Settings:
     certificate_validity_days: int = 90
     eab_required: bool = False
     eab_kid: str | None = None
-    eab_hmac_key: str | None = None
+    eab_hmac_key: str | None = field(default=None, repr=False)
+    eab_profiles: tuple[EabProfile, ...] = ()
+    eab_config_path: Path | None = None
     data_dir: Path = Path("/data")
     allowed_domains: tuple[str, ...] = ()
     dns_resolvers: tuple[str, ...] = ()
@@ -192,8 +200,31 @@ class Settings:
         if self.skip_validation and not self.eab_required:
             object.__setattr__(self, "eab_required", True)
 
-        # Verify that the EAB keys are actually passed when EAB is active
-        if self.eab_required and (not self.eab_kid or not self.eab_hmac_key):
+        object.__setattr__(
+            self,
+            "allowed_domains",
+            normalize_domain_patterns(self.allowed_domains),
+        )
+
+        profiles = tuple(self.eab_profiles)
+        if self.eab_required and not profiles and self.eab_kid and self.eab_hmac_key:
+            profiles = (
+                EabProfile(
+                    kid=self.eab_kid,
+                    hmac_key=self.eab_hmac_key,
+                    days_valid=self.certificate_validity_days,
+                    allowed_domains=self.allowed_domains,
+                ),
+            )
+        seen_kids: set[str] = set()
+        for profile in profiles:
+            if profile.kid in seen_kids:
+                raise ValueError(f"Duplicate EAB profile kid '{profile.kid}'.")
+            seen_kids.add(profile.kid)
+        object.__setattr__(self, "eab_profiles", profiles)
+
+        # Verify that EAB profiles are actually available when EAB is active
+        if self.eab_required and not profiles:
             raise ValueError(
                 "TIKRA_EAB_KID and TIKRA_EAB_HMAC_KEY must be set when EAB or skip_validation is enabled."
             )
@@ -284,13 +315,52 @@ class Settings:
         if configured_ca_provider not in {"dummy", "routeros"}:
             raise ValueError("TIKRA_CA_PROVIDER must be 'dummy' or 'routeros'.")
 
+        eab_enabled = env.bool("TIKRA_EAB_ENABLED", False)
+        skip_validation = env.bool("TIKRA_SKIP_VALIDATION", False)
+        eab_kid = env.str("TIKRA_EAB_KID", None)
+        eab_hmac_key = env.str("TIKRA_EAB_HMAC_KEY", None)
+        eab_profiles: tuple[EabProfile, ...] = ()
+        eab_config_path: Path | None = None
+
+        if eab_enabled or skip_validation:
+            raw_config_path = env.str("TIKRA_EAB_CONFIG_PATH", None)
+            explicit_config_path = bool(
+                raw_config_path is not None and raw_config_path.strip()
+            )
+            config_path = (
+                Path(raw_config_path)
+                if explicit_config_path and raw_config_path is not None
+                else DEFAULT_EAB_CONFIG_PATH
+            )
+            if config_path.is_file():
+                eab_profiles = load_eab_profiles(config_path)
+                eab_config_path = config_path
+                if eab_kid or eab_hmac_key:
+                    logger.warning(
+                        "EAB config file %s takes precedence over "
+                        "TIKRA_EAB_KID/TIKRA_EAB_HMAC_KEY; env EAB keys are ignored.",
+                        config_path,
+                    )
+                eab_kid = None
+                eab_hmac_key = None
+            elif explicit_config_path:
+                raise ValueError(
+                    "TIKRA_EAB_CONFIG_PATH must point to an existing EAB YAML file: "
+                    f"{config_path}"
+                )
+        else:
+            eab_kid = None
+            eab_hmac_key = None
+
         return cls(
             base_url=env.url("TIKRA_BASE_URL"),
-            skip_validation=env.bool("TIKRA_SKIP_VALIDATION", False),
+            skip_validation=skip_validation,
             certificate_validity_days=env.int("TIKRA_CERTIFICATE_VALIDITY_DAYS", 90),
-            eab_required=env.bool("TIKRA_EAB_ENABLED", False),
-            eab_kid=env.str("TIKRA_EAB_KID", None),
-            eab_hmac_key=env.str("TIKRA_EAB_HMAC_KEY", None),
+            eab_required=eab_enabled,
+            eab_kid=eab_kid,
+            eab_hmac_key=eab_hmac_key,
+            eab_profiles=eab_profiles,
+            eab_config_path=eab_config_path,
             data_dir=env.path("TIKRA_DATA_DIR", Path("/data")),
             allowed_domains=_parse_clean_list(env.list("TIKRA_ALLOWED_DOMAINS", [])),
             dns_resolvers=_parse_clean_list(env.list("TIKRA_DNS_RESOLVERS", [])),

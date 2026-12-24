@@ -25,6 +25,7 @@ from tikra.api.dependencies import (
 from tikra.services.checker import is_domain_allowed, verify_dns01, verify_http01
 from tikra.core.exceptions import AcmeError
 from tikra.core.config import Settings
+from tikra.core.eab import EabProfile, EabProfileStore
 from tikra.core.logging import log_event
 from tikra.core.security import (
     b64url_decode,
@@ -41,6 +42,62 @@ logger = logging.getLogger("tikra.acme")
 auth_logger = logging.getLogger("tikra.auth")
 
 _REVOCATION_REASONS = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10}
+
+
+def _current_eab_profiles(request: Request) -> tuple[EabProfile, ...]:
+    settings: Settings = request.app.state.settings
+    store = getattr(request.app.state, "eab_profile_store", None)
+    if (
+        store is None
+        or getattr(request.app.state, "eab_profile_store_settings", None)
+        is not settings
+    ):
+        store = EabProfileStore(settings.eab_config_path, settings.eab_profiles)
+        request.app.state.eab_profile_store = store
+        request.app.state.eab_profile_store_settings = settings
+    return store.get_profiles()
+
+
+def _find_eab_profile(
+    profiles: tuple[EabProfile, ...],
+    kid: str,
+) -> EabProfile | None:
+    for profile in profiles:
+        if profile.kid == kid:
+            return profile
+    return None
+
+
+def _verify_eab_with_profiles(
+    eab_envelope: object,
+    settings: Settings,
+    profiles: tuple[EabProfile, ...],
+    client_jwk_thumbprint: str,
+) -> EabProfile:
+    if not isinstance(eab_envelope, dict) or "protected" not in eab_envelope:
+        raise AcmeError("malformed", "Invalid externalAccountBinding format")
+    try:
+        protected = json.loads(b64url_decode(str(eab_envelope["protected"])))
+    except Exception as exc:
+        raise AcmeError("malformed", "Invalid EAB protected header") from exc
+    if not isinstance(protected, dict):
+        raise AcmeError("malformed", "Invalid EAB protected header")
+    if protected.get("alg") != "HS256":
+        raise AcmeError("badSignatureAlgorithm", "EAB must use HS256")
+    kid = protected.get("kid")
+    if not isinstance(kid, str) or not kid:
+        raise AcmeError("unauthorized", "Unknown EAB key identifier")
+    profile = _find_eab_profile(profiles, kid)
+    if profile is None:
+        raise AcmeError("unauthorized", "Unknown EAB key identifier")
+    verify_eab(
+        eab_envelope=eab_envelope,
+        expected_kid=profile.kid,
+        hmac_key_b64=profile.hmac_key,
+        expected_url=settings.build_url("/new-acct"),
+        client_jwk_thumbprint=client_jwk_thumbprint,
+    )
+    return profile
 
 
 @router.get("/livez")
@@ -120,7 +177,62 @@ async def post_account(
     existing = await session.scalar(
         select(Account).where(Account.jwk_thumbprint == thumbprint)
     )
+    profiles = _current_eab_profiles(request) if settings.eab_required else ()
     if existing is not None:
+        if settings.eab_required:
+            if existing.eab_kid is not None:
+                if _find_eab_profile(profiles, existing.eab_kid) is None:
+                    log_event(
+                        auth_logger,
+                        logging.INFO,
+                        "auth.eab.result",
+                        result="failed",
+                        error_type="unauthorized",
+                    )
+                    raise AcmeError(
+                        "unauthorized",
+                        "The EAB profile for this account is no longer active",
+                    )
+            else:
+                eab_envelope = payload.get("externalAccountBinding")
+                if not eab_envelope:
+                    log_event(
+                        auth_logger,
+                        logging.INFO,
+                        "auth.eab.result",
+                        result="failed",
+                        error_type="externalAccountRequired",
+                    )
+                    raise AcmeError(
+                        "externalAccountRequired",
+                        "External Account Binding is required",
+                    )
+                try:
+                    profile = _verify_eab_with_profiles(
+                        eab_envelope,
+                        settings,
+                        profiles,
+                        thumbprint,
+                    )
+                except AcmeError as exc:
+                    log_event(
+                        auth_logger,
+                        logging.INFO,
+                        "auth.eab.result",
+                        result="failed",
+                        error_type=exc.error_type,
+                    )
+                    raise
+                existing.eab_kid = profile.kid
+                await session.commit()
+                await session.refresh(existing)
+                log_event(
+                    logger,
+                    logging.INFO,
+                    "acme.account.eab_bound",
+                    account_id=existing.id,
+                    eab_kid=profile.kid,
+                )
         log_event(
             logger,
             logging.INFO,
@@ -141,6 +253,7 @@ async def post_account(
     if payload.get("onlyReturnExisting"):
         raise AcmeError("accountDoesNotExist", "Account does not exist")
 
+    eab_profile: EabProfile | None = None
     if settings.eab_required:
         eab_envelope = payload.get("externalAccountBinding")
         if not eab_envelope:
@@ -153,12 +266,11 @@ async def post_account(
             )
             raise AcmeError("externalAccountRequired", "External Account Binding is required")
         try:
-            verify_eab(
-                eab_envelope=eab_envelope,
-                expected_kid=settings.eab_kid,
-                hmac_key_b64=settings.eab_hmac_key,
-                expected_url=settings.build_url("/new-acct"),
-                client_jwk_thumbprint=thumbprint,
+            eab_profile = _verify_eab_with_profiles(
+                eab_envelope,
+                settings,
+                profiles,
+                thumbprint,
             )
         except AcmeError as exc:
             log_event(
@@ -181,6 +293,7 @@ async def post_account(
         jwk_json=json.dumps(jws_req.jwk_dict),
         status="valid",
         contact=payload.get("contact", []),
+        eab_kid=eab_profile.kid if eab_profile is not None else None,
     )
     session.add(account)
     await session.commit()
@@ -388,6 +501,34 @@ async def post_order(
     if not identifiers or not isinstance(identifiers, list):
         raise AcmeError("malformed", "Order must contain non-empty 'identifiers' list")
 
+    account = jws_req.account
+    if settings.eab_required:
+        profiles = _current_eab_profiles(request)
+        if account is None or not account.eab_kid:
+            log_event(
+                auth_logger,
+                logging.INFO,
+                "auth.eab.result",
+                result="failed",
+                error_type="unauthorized",
+            )
+            raise AcmeError("unauthorized", "Account has no active EAB profile")
+        eab_profile = _find_eab_profile(profiles, account.eab_kid)
+        if eab_profile is None:
+            log_event(
+                auth_logger,
+                logging.INFO,
+                "auth.eab.result",
+                result="failed",
+                error_type="unauthorized",
+            )
+            raise AcmeError("unauthorized", "Account EAB profile is no longer active")
+        allowed_domains = (
+            eab_profile.effective_allowed_domains or settings.allowed_domains
+        )
+    else:
+        allowed_domains = settings.allowed_domains
+
     now = datetime.now(timezone.utc)
     expires = now + timedelta(hours=24)
 
@@ -406,7 +547,7 @@ async def post_order(
             raise AcmeError("unsupportedIdentifier", "Only 'dns' identifiers are supported")
 
         raw_domain: str = ident["value"].strip().lower()
-        if not is_domain_allowed(raw_domain, settings.allowed_domains):
+        if not is_domain_allowed(raw_domain, allowed_domains):
             raise AcmeError("rejectedIdentifier", f"Domain '{raw_domain}' is not in allowed list")
         domains.append(raw_domain)
 
@@ -644,6 +785,18 @@ async def finalize_order(
     if order.status != "ready":
         raise AcmeError("orderNotReady", f"Order status is '{order.status}', expected 'ready'")
 
+    validity_days = settings.certificate_validity_days
+    if settings.eab_required:
+        profiles = _current_eab_profiles(request)
+        account = jws_req.account
+        if account is None or not account.eab_kid:
+            raise AcmeError("unauthorized", "Account has no active EAB profile")
+        eab_profile = _find_eab_profile(profiles, account.eab_kid)
+        if eab_profile is None:
+            raise AcmeError("unauthorized", "Account EAB profile is no longer active")
+        if eab_profile.days_valid is not None:
+            validity_days = eab_profile.days_valid
+
     log_event(
         logger,
         logging.INFO,
@@ -681,7 +834,11 @@ async def finalize_order(
             account_id=jws_req.account.id,
             provider=type(ca_provider).__name__,
         )
-        signing_result = await ca_provider.sign_csr(csr_der, certificate_name)
+        signing_result = await ca_provider.sign_csr(
+            csr_der,
+            certificate_name,
+            validity_days=validity_days,
+        )
     except RouterOSCertificateConflictError as exc:
         order.status = "invalid"
         await session.commit()

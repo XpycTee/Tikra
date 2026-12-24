@@ -7,6 +7,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from tikra.api.routes import router 
 from tikra.core.config import Settings
+from tikra.core.eab import EabProfileStore
 from tikra.core.exceptions import register_exception_handlers
 from tikra.core.logging import (
     configure_logging,
@@ -67,6 +68,7 @@ def create_app() -> FastAPI:
             ca_provider=settings.ca_provider,
             validation="skipped" if settings.skip_validation else "enabled",
             eab_required=settings.eab_required,
+            eab_profiles=len(settings.eab_profiles),
             allowed_domains_count=len(settings.allowed_domains),
             https_enabled=settings.https_enabled,
             https_cert_mode=settings.https_cert_mode or "off",
@@ -89,6 +91,11 @@ def create_app() -> FastAPI:
     app.state.settings = settings
     app.state.nonce_manager = NonceManager()
     app.state.session_factory = session_factory
+    app.state.eab_profile_store = EabProfileStore(
+        settings.eab_config_path,
+        settings.eab_profiles,
+    )
+    app.state.eab_profile_store_settings = settings
     if settings.ca_provider == "routeros":
         app.state.ca_provider = RouterOSCAProvider(settings)
     else:

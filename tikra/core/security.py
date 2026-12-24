@@ -10,6 +10,7 @@ from joserfc.errors import JoseError
 from joserfc.jwk import Key, OctKey, import_key
 from joserfc.registry import HeaderParameter
 
+from tikra.core.eab import MIN_EAB_HMAC_KEY_BYTES
 from tikra.core.exceptions import AcmeError
 from tikra.core.logging import log_event
 
@@ -167,8 +168,15 @@ def verify_eab(
         raise AcmeError("unauthorized", "EAB url mismatch")
     log_event(logger, logging.DEBUG, "auth.eab.url", result="ok")
 
+    hmac_key_bytes = b64url_decode(hmac_key_b64)
+    if len(hmac_key_bytes) < MIN_EAB_HMAC_KEY_BYTES:
+        log_event(logger, logging.DEBUG, "auth.eab.key_length", result="failed")
+        raise AcmeError(
+            "unauthorized",
+            f"EAB HMAC key must be at least {MIN_EAB_HMAC_KEY_BYTES} bytes",
+        )
     try:
-        hmac_key = OctKey.import_key(b64url_decode(hmac_key_b64))
+        hmac_key = OctKey.import_key(hmac_key_bytes)
         eab_payload = verify_jws_signature(eab_envelope, hmac_key)
     except AcmeError as exc:
         log_event(logger, logging.DEBUG, "auth.eab.signature", result="failed")

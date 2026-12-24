@@ -106,14 +106,30 @@ class RecordingProvider:
         self.requests: list[x509.CertificateSigningRequest] = []
         self.names: list[str] = []
 
-    async def sign_csr(self, csr_der: bytes, certificate_name: str):
+    async def sign_csr(
+        self,
+        csr_der: bytes,
+        certificate_name: str,
+        *,
+        validity_days: int | None = None,
+    ):
         self.requests.append(x509.load_der_x509_csr(csr_der))
         self.names.append(certificate_name)
-        return await self.delegate.sign_csr(csr_der, certificate_name)
+        return await self.delegate.sign_csr(
+            csr_der,
+            certificate_name,
+            validity_days=validity_days,
+        )
 
 
 class FailingProvider:
-    async def sign_csr(self, csr_der: bytes, certificate_name: str):
+    async def sign_csr(
+        self,
+        csr_der: bytes,
+        certificate_name: str,
+        *,
+        validity_days: int | None = None,
+    ):
         raise RouterOSCAError("RouterOS is unreachable")
 
 

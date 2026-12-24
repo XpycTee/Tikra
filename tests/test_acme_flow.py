@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from tikra.api.routes import router
 from tikra.core.config import Settings
+from tikra.core.eab import EabProfile, EabProfileStore, load_eab_profiles
 from tikra.core.exceptions import AcmeError, register_exception_handlers
 from tikra.core.logging import (
     KeyValueFormatter,
@@ -179,12 +180,18 @@ async def _post_key_change(
     )
 
 
-def _make_eab(app: FastAPI, key: ECKey, hmac_key: bytes) -> dict[str, str]:
+def _make_eab(
+    app: FastAPI,
+    key: ECKey,
+    hmac_key: bytes,
+    *,
+    kid: str | None = None,
+) -> dict[str, str]:
     return jws.serialize_json(
         {
             "protected": {
                 "alg": "HS256",
-                "kid": app.state.settings.eab_kid,
+                "kid": kid or app.state.settings.eab_kid,
                 "url": app.state.settings.build_url("/new-acct"),
             }
         },
@@ -193,6 +200,27 @@ def _make_eab(app: FastAPI, key: ECKey, hmac_key: bytes) -> dict[str, str]:
         algorithms=["HS256"],
         registry=ACME_JWS_REGISTRY,
     )
+
+
+def _enable_profiles_eab(
+    app: FastAPI,
+    profiles: tuple[EabProfile, ...],
+    *,
+    skip_validation: bool = False,
+    config_path: Path | None = None,
+) -> None:
+    app.state.settings = Settings(
+        base_url=app.state.settings.base_url,
+        data_dir=app.state.settings.data_dir,
+        allowed_domains=app.state.settings.allowed_domains,
+        eab_required=True,
+        eab_profiles=profiles,
+        eab_config_path=config_path,
+        skip_validation=skip_validation,
+        debug=True,
+    )
+    app.state.eab_profile_store = EabProfileStore(config_path, profiles)
+    app.state.eab_profile_store_settings = app.state.settings
 
 
 def _enable_eab(app: FastAPI, *, skip_validation: bool = False) -> bytes:
@@ -235,10 +263,12 @@ async def _create_account_with_eab(
     app: FastAPI,
     key: ECKey,
     hmac_key: bytes,
+    *,
+    kid: str | None = None,
 ) -> str:
     payload = {
         "contact": ["mailto:admin@example.test"],
-        "externalAccountBinding": _make_eab(app, key, hmac_key),
+        "externalAccountBinding": _make_eab(app, key, hmac_key, kid=kid),
     }
     envelope = _signed_request(
         app,
@@ -1091,6 +1121,12 @@ async def test_account_registration_requires_valid_eab_and_supports_only_return_
     assert missing_response.json()["type"].endswith(":externalAccountRequired")
 
     account_url = await _create_account_with_eab(client, app, key, hmac_key)
+    async with app.state.session_factory() as session:
+        account = await session.scalar(
+            select(Account).where(Account.jwk_thumbprint == key.thumbprint())
+        )
+        assert account is not None
+        assert account.eab_kid == "test-account-key"
     only_existing = _signed_request(
         app,
         "/new-acct",
@@ -1444,7 +1480,11 @@ async def test_ca_signing_failure_invalidates_order_and_bad_csr_is_reported(
 
     class FailingCA:
         async def sign_csr(
-            self, csr_der: bytes, certificate_name: str
+            self,
+            csr_der: bytes,
+            certificate_name: str,
+            *,
+            validity_days: int | None = None,
         ) -> str:
             raise RuntimeError("test signing failure")
 
@@ -1502,6 +1542,8 @@ async def test_ca_certificate_conflict_returns_rejected_identifier(
             self,
             csr_der: bytes,
             certificate_name: str,
+            *,
+            validity_days: int | None = None,
         ) -> SigningResult:
             raise RouterOSCertificateConflictError(
                 "www.example.test",
@@ -1583,10 +1625,16 @@ async def test_reissuing_certificate_marks_superseded_order_revoked(
             self,
             csr_der: bytes,
             certificate_name: str,
+            *,
+            validity_days: int | None = None,
         ) -> SigningResult:
             nonlocal sign_calls
             sign_calls += 1
-            result = await dummy_provider.sign_csr(csr_der, certificate_name)
+            result = await dummy_provider.sign_csr(
+                csr_der,
+                certificate_name,
+                validity_days=validity_days,
+            )
             if sign_calls == 1:
                 return SigningResult(
                     chain_pem=result.chain_pem,
@@ -1730,3 +1778,409 @@ async def test_debug_logs_trace_account_creation_without_exposing_jws_secrets(
     ]
     for secret in secrets:
         assert secret not in joined
+
+
+@pytest.mark.asyncio
+async def test_multi_profile_eab_registration_and_existing_account_binding(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    alpha_secret = b"alpha-secret-that-is-long-enough"
+    beta_secret = b"beta-secret-that-is-long-enough!"
+    alpha = EabProfile(
+        kid="alpha",
+        hmac_key=_b64url(alpha_secret),
+        days_valid=17,
+        allowed_domains=("*.profile.test",),
+    )
+    beta = EabProfile(
+        kid="beta",
+        hmac_key=_b64url(beta_secret),
+        days_valid=60,
+        allowed_domains=("www.example.test",),
+    )
+    _enable_profiles_eab(app, (alpha, beta))
+    key = _new_client_key()
+
+    missing_envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps({"contact": []}).encode(),
+    )
+    missing = await client.post(
+        "/new-acct",
+        json=missing_envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert missing.status_code == 403
+    assert missing.json()["type"].endswith(":externalAccountRequired")
+
+    unknown_envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps(
+            {
+                "contact": [],
+                "externalAccountBinding": _make_eab(
+                    app,
+                    key,
+                    alpha_secret,
+                    kid="unknown",
+                ),
+            }
+        ).encode(),
+    )
+    unknown = await client.post(
+        "/new-acct",
+        json=unknown_envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert unknown.status_code == 403
+    assert unknown.json()["type"].endswith(":unauthorized")
+
+    wrong_secret_envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps(
+            {
+                "contact": [],
+                "externalAccountBinding": _make_eab(
+                    app,
+                    key,
+                    beta_secret,
+                    kid="alpha",
+                ),
+            }
+        ).encode(),
+    )
+    wrong_secret = await client.post(
+        "/new-acct",
+        json=wrong_secret_envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert wrong_secret.status_code == 403
+    assert wrong_secret.json()["type"].endswith(":unauthorized")
+
+    account_url = await _create_account_with_eab(
+        client,
+        app,
+        key,
+        alpha_secret,
+        kid="alpha",
+    )
+    async with app.state.session_factory() as session:
+        account = await session.scalar(
+            select(Account).where(Account.jwk_thumbprint == key.thumbprint())
+        )
+        assert account is not None
+        assert account.eab_kid == "alpha"
+
+    existing_envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps({"onlyReturnExisting": True}).encode(),
+    )
+    existing = await client.post(
+        "/new-acct",
+        json=existing_envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert existing.status_code == 200
+    assert existing.headers["Location"] == account_url
+
+    _enable_profiles_eab(app, (beta,))
+    removed_profile_envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps({"onlyReturnExisting": True}).encode(),
+    )
+    removed_profile = await client.post(
+        "/new-acct",
+        json=removed_profile_envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert removed_profile.status_code == 403
+    assert removed_profile.json()["type"].endswith(":unauthorized")
+
+
+@pytest.mark.asyncio
+async def test_new_order_uses_profile_domains_and_validity_days(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    alpha_secret = b"alpha-secret-that-is-long-enough"
+    beta_secret = b"beta-secret-that-is-long-enough!"
+    alpha = EabProfile(
+        kid="alpha",
+        hmac_key=_b64url(alpha_secret),
+        days_valid=17,
+        allowed_domains=("*.profile.test",),
+    )
+    beta = EabProfile(
+        kid="beta",
+        hmac_key=_b64url(beta_secret),
+        allowed_domains=(),
+    )
+    _enable_profiles_eab(app, (alpha, beta), skip_validation=True)
+
+    alpha_key = _new_client_key()
+    alpha_account_url = await _create_account_with_eab(
+        client,
+        app,
+        alpha_key,
+        alpha_secret,
+        kid="alpha",
+    )
+    alpha_order = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        alpha_key,
+        alpha_account_url,
+        {"identifiers": [{"type": "dns", "value": "www.profile.test"}]},
+    )
+    assert alpha_order.status_code == 201, alpha_order.text
+    alpha_order_id = alpha_order.headers["Location"].rsplit("/", maxsplit=1)[-1]
+    finalized = await _post_as_account(
+        client,
+        app,
+        f"/order/{alpha_order_id}/finalize",
+        alpha_key,
+        alpha_account_url,
+        {"csr": _b64url(_make_csr("www.profile.test"))},
+    )
+    assert finalized.status_code == 200, finalized.text
+    certificate = await _post_as_account(
+        client,
+        app,
+        f"/cert/{alpha_order_id}",
+        alpha_key,
+        alpha_account_url,
+    )
+    assert certificate.status_code == 200
+    leaf = x509.load_pem_x509_certificate(certificate.content)
+    lifetime = leaf.not_valid_after_utc - leaf.not_valid_before_utc
+    assert timedelta(days=17) < lifetime <= timedelta(days=17, minutes=6)
+
+    rejected_global_domain = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        alpha_key,
+        alpha_account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert rejected_global_domain.status_code == 400
+    assert rejected_global_domain.json()["type"].endswith(":rejectedIdentifier")
+
+    beta_key = _new_client_key()
+    beta_account_url = await _create_account_with_eab(
+        client,
+        app,
+        beta_key,
+        beta_secret,
+        kid="beta",
+    )
+    inherited_global_domain = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        beta_key,
+        beta_account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert inherited_global_domain.status_code == 201, inherited_global_domain.text
+
+    rejected_profile_domain = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        beta_key,
+        beta_account_url,
+        {"identifiers": [{"type": "dns", "value": "www.profile.test"}]},
+    )
+    assert rejected_profile_domain.status_code == 400
+    assert rejected_profile_domain.json()["type"].endswith(":rejectedIdentifier")
+
+
+@pytest.mark.asyncio
+async def test_profile_removal_hot_reload_blocks_new_order_and_finalize(
+    acme_client: tuple[AsyncClient, FastAPI],
+    tmp_path: Path,
+) -> None:
+    client, app = acme_client
+    alpha_secret = b"alpha-secret-that-is-long-enough"
+    config_path = tmp_path / "eab.yml"
+    config_path.write_text(
+        f"""
+profiles:
+  - kid: "alpha"
+    hmac_key: "{_b64url(alpha_secret)}"
+    days_valid: 30
+    allowed_domains:
+      - "*.example.test"
+""",
+        encoding="utf-8",
+    )
+    profiles = load_eab_profiles(config_path)
+    _enable_profiles_eab(
+        app,
+        profiles,
+        skip_validation=True,
+        config_path=config_path,
+    )
+    key = _new_client_key()
+    account_url = await _create_account_with_eab(
+        client,
+        app,
+        key,
+        alpha_secret,
+        kid="alpha",
+    )
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert order_response.status_code == 201, order_response.text
+    order_id = order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+
+    config_path.write_text("profiles: []\n", encoding="utf-8")
+    still_allowed = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert still_allowed.status_code == 201, still_allowed.text
+
+    config_path.write_text(
+        """
+profiles:
+  - kid: "beta"
+    hmac_key: "YW5vdGhlciBzZWNyZXQga2V5IGZvciBwcmludGVycyE"
+    days_valid: 30
+    allowed_domains: []
+""",
+        encoding="utf-8",
+    )
+    blocked_finalize = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}/finalize",
+        key,
+        account_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+    assert blocked_finalize.status_code == 403
+    assert blocked_finalize.json()["type"].endswith(":unauthorized")
+
+    blocked_new_order = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert blocked_new_order.status_code == 403
+    assert blocked_new_order.json()["type"].endswith(":unauthorized")
+
+    config_path.unlink()
+    deleted_config_order = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert deleted_config_order.status_code == 403
+    assert deleted_config_order.json()["type"].endswith(":unauthorized")
+
+
+@pytest.mark.asyncio
+async def test_existing_account_without_eab_kid_binds_on_valid_eab(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    alpha_secret = b"alpha-secret-that-is-long-enough"
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+    async with app.state.session_factory() as session:
+        account = await session.scalar(
+            select(Account).where(Account.jwk_thumbprint == key.thumbprint())
+        )
+        assert account is not None
+        assert account.eab_kid is None
+
+    profile = EabProfile(
+        kid="alpha",
+        hmac_key=_b64url(alpha_secret),
+        allowed_domains=("*.example.test",),
+    )
+    _enable_profiles_eab(app, (profile,))
+
+    without_eab_envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps({"contact": []}).encode(),
+    )
+    without_eab = await client.post(
+        "/new-acct",
+        json=without_eab_envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert without_eab.status_code == 403
+    assert without_eab.json()["type"].endswith(":externalAccountRequired")
+
+    with_eab_envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps(
+            {
+                "contact": [],
+                "externalAccountBinding": _make_eab(
+                    app,
+                    key,
+                    alpha_secret,
+                    kid="alpha",
+                ),
+            }
+        ).encode(),
+    )
+    with_eab = await client.post(
+        "/new-acct",
+        json=with_eab_envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+    assert with_eab.status_code == 200, with_eab.text
+    assert with_eab.headers["Location"] == account_url
+    async with app.state.session_factory() as session:
+        account = await session.scalar(
+            select(Account).where(Account.jwk_thumbprint == key.thumbprint())
+        )
+        assert account is not None
+        assert account.eab_kid == "alpha"
+
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert order_response.status_code == 201, order_response.text

@@ -1,3 +1,4 @@
+import base64
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -5,6 +6,12 @@ from urllib.parse import urlparse
 import pytest
 
 from tikra.core.config import Settings
+from tikra.core.eab import (
+    EabProfile,
+    EabProfileStore,
+    decode_eab_hmac_key,
+    load_eab_profiles,
+)
 
 
 def test_skip_validation_requires_eab_keys() -> None:
@@ -22,7 +29,7 @@ def test_skip_validation_forces_eab_when_keys_are_present() -> None:
         skip_validation=True,
         debug=True,
         eab_kid="test-kid",
-        eab_hmac_key="test-key",
+        eab_hmac_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY",
     )
 
     assert settings.eab_required is True
@@ -592,3 +599,384 @@ def test_https_routeros_mode_accepts_routeros_provider() -> None:
     )
 
     assert settings.https_cert_mode == "auto"
+
+
+def _install_config_env(
+    monkeypatch: pytest.MonkeyPatch,
+    values: dict[str, object],
+    *,
+    config_path: Path | None = None,
+) -> None:
+    import tikra.core.config as config_module
+
+    if config_path is not None:
+        monkeypatch.setattr(config_module, "DEFAULT_EAB_CONFIG_PATH", config_path)
+    stub_env = SimpleNamespace(
+        url=lambda name: urlparse(
+            str(values.get(name, "https://ra.example.test"))
+        ),
+        bool=lambda name, default: values.get(
+            name,
+            True if name == "TIKRA_DEBUG" else default,
+        ),
+        str=lambda name, default=None: values.get(name, default),
+        path=lambda name, default: values.get(name, default),
+        list=lambda name, default: values.get(name, default),
+        int=lambda name, default: values.get(name, default),
+    )
+    monkeypatch.setattr("tikra.core.config.env", stub_env)
+
+
+def _write_eab_yaml(path: Path, content: str) -> Path:
+    path.write_text(content, encoding="utf-8")
+    return path
+
+
+def test_load_eab_profiles_accepts_valid_profiles(tmp_path: Path) -> None:
+    key_one = "dGhpcyBpcyBhIHNlY3JldCBrZXkgZm9yIG1pa3JvdGlr"
+    key_two = "YW5vdGhlciBzZWNyZXQga2V5IGZvciBwcmludGVycyE"
+    path = _write_eab_yaml(
+        tmp_path / "eab.yml",
+        f"""
+profiles:
+  - kid: "mikrotik-routers"
+    hmac_key: "{key_one}"
+    days_valid: 90
+    allowed_domains:
+      - "*.Router.Local"
+      - "nas.local"
+  - kid: "simple"
+    hmac_key: "{key_two}"
+    allowed_domains: []
+  - kid: "inherit"
+    hmac_key: "{key_two}"
+""",
+    )
+
+    profiles = load_eab_profiles(path)
+
+    assert [profile.kid for profile in profiles] == [
+        "mikrotik-routers",
+        "simple",
+        "inherit",
+    ]
+    assert profiles[0].days_valid == 90
+    assert profiles[0].allowed_domains == ("*.router.local", "nas.local")
+    assert profiles[1].allowed_domains == ()
+    assert profiles[1].effective_allowed_domains is None
+    assert profiles[2].days_valid is None
+    assert profiles[2].allowed_domains is None
+    assert profiles[2].effective_allowed_domains is None
+    assert key_one not in repr(profiles[0])
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_error"),
+    [
+        ("profiles: []\n", "non-empty list"),
+        ("profiles: not-a-list\n", "non-empty list"),
+        ("- kid: x\n", "mapping containing 'profiles'"),
+        ("profiles:\n  - kid: x\n", "requires a string 'hmac_key'"),
+        ("unknown: true\nprofiles:\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n", "Unknown EAB config key"),
+        (
+            "profiles:\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n    extra: 1\n",
+            "Unknown key",
+        ),
+        (
+            "profiles:\n  - kid: x\n    kid: y\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n",
+            "duplicate key",
+        ),
+        (
+            "profiles:\n  - kid: ''\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n",
+            "non-empty 'kid'",
+        ),
+        (
+            "profiles:\n  - kid: x\n    hmac_key: 'not valid!'\n",
+            "base64url",
+        ),
+        (
+            "profiles:\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n    days_valid: 0\n",
+            "positive integer",
+        ),
+        (
+            "profiles:\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n    allowed_domains: nope\n",
+            "must be a list",
+        ),
+        (
+            "profiles:\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n    allowed_domains: [1]\n",
+            "must be strings",
+        ),
+        (
+            "profiles:\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n    allowed_domains: ['a.*.local']\n",
+            "leading '\\*\\.' wildcard",
+        ),
+        (
+            "profiles:\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n  - kid: x\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n",
+            "Duplicate EAB profile kid",
+        ),
+        ("profiles: [\n", "Invalid EAB YAML config"),
+    ],
+)
+def test_load_eab_profiles_rejects_invalid_config(
+    tmp_path: Path,
+    content: str,
+    expected_error: str,
+) -> None:
+    path = _write_eab_yaml(tmp_path / "eab.yml", content)
+
+    with pytest.raises(ValueError, match=expected_error):
+        load_eab_profiles(path)
+
+
+def test_eab_hmac_key_requires_at_least_32_bytes(tmp_path: Path) -> None:
+    key_31 = base64.urlsafe_b64encode(b"x" * 31).rstrip(b"=").decode("ascii")
+    key_32 = base64.urlsafe_b64encode(b"x" * 32).rstrip(b"=").decode("ascii")
+
+    with pytest.raises(ValueError, match="at least 32 bytes"):
+        decode_eab_hmac_key(key_31)
+    assert len(decode_eab_hmac_key(key_32)) == 32
+    assert EabProfile(kid="valid", hmac_key=key_32).kid == "valid"
+
+    with pytest.raises(ValueError, match="at least 32 bytes"):
+        EabProfile(kid="short", hmac_key=key_31)
+
+    with pytest.raises(ValueError, match="at least 32 bytes"):
+        Settings(
+            base_url=urlparse("https://ra.example.test"),
+            eab_required=True,
+            eab_kid="short",
+            eab_hmac_key=key_31,
+            debug=True,
+        )
+
+    config_path = _write_eab_yaml(
+        tmp_path / "short.yml",
+        f"""
+profiles:
+  - kid: "short"
+    hmac_key: "{key_31}"
+""",
+    )
+    with pytest.raises(ValueError, match="at least 32 bytes"):
+        load_eab_profiles(config_path)
+
+
+def test_settings_rejects_invalid_allowed_domain_patterns() -> None:
+    for pattern in ("a.*.example.test", "www.example.test?x", "example.test."):
+        with pytest.raises(ValueError, match="domain allowlist|Invalid domain"):
+            Settings(
+                base_url=urlparse("https://ra.example.test"),
+                allowed_domains=(pattern,),
+                debug=True,
+            )
+
+
+def test_from_environment_simple_eab_synthesizes_profile(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": True,
+            "TIKRA_EAB_KID": "simple-kid",
+            "TIKRA_EAB_HMAC_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY",
+            "TIKRA_CERTIFICATE_VALIDITY_DAYS": 45,
+            "TIKRA_ALLOWED_DOMAINS": ["*.example.test"],
+        },
+        config_path=tmp_path / "missing.yml",
+    )
+
+    settings = Settings.from_environment()
+
+    assert settings.eab_required is True
+    assert settings.eab_config_path is None
+    assert len(settings.eab_profiles) == 1
+    profile = settings.eab_profiles[0]
+    assert profile.kid == "simple-kid"
+    assert profile.days_valid == 45
+    assert profile.allowed_domains == ("*.example.test",)
+
+
+def test_from_environment_yaml_file_takes_priority_over_env_keys(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    path = _write_eab_yaml(
+        tmp_path / "eab.yml",
+        "profiles:\n  - kid: yaml-kid\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n",
+    )
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": True,
+            "TIKRA_EAB_KID": "env-kid",
+            "TIKRA_EAB_HMAC_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY",
+            "TIKRA_EAB_CONFIG_PATH": str(path),
+        },
+    )
+
+    settings = Settings.from_environment()
+
+    assert settings.eab_config_path == path
+    assert settings.eab_kid is None
+    assert settings.eab_hmac_key is None
+    assert [profile.kid for profile in settings.eab_profiles] == ["yaml-kid"]
+
+
+def test_from_environment_default_yaml_path_takes_priority(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    default_path = _write_eab_yaml(
+        tmp_path / "default-eab.yml",
+        "profiles:\n  - kid: default-kid\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n",
+    )
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": True,
+            "TIKRA_EAB_KID": "env-kid",
+            "TIKRA_EAB_HMAC_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY",
+        },
+        config_path=default_path,
+    )
+
+    settings = Settings.from_environment()
+
+    assert settings.eab_config_path == default_path
+    assert [profile.kid for profile in settings.eab_profiles] == ["default-kid"]
+
+
+def test_from_environment_explicit_missing_yaml_path_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": True,
+            "TIKRA_EAB_CONFIG_PATH": str(tmp_path / "missing.yml"),
+            "TIKRA_EAB_KID": "env-kid",
+            "TIKRA_EAB_HMAC_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY",
+        },
+    )
+
+    with pytest.raises(ValueError, match="TIKRA_EAB_CONFIG_PATH"):
+        Settings.from_environment()
+
+
+def test_from_environment_partial_env_keys_without_yaml_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": True,
+            "TIKRA_EAB_KID": "env-kid",
+        },
+        config_path=tmp_path / "missing.yml",
+    )
+
+    with pytest.raises(ValueError, match="TIKRA_EAB_KID and TIKRA_EAB_HMAC_KEY"):
+        Settings.from_environment()
+
+
+def test_from_environment_partial_env_keys_are_ignored_when_yaml_exists(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    path = _write_eab_yaml(
+        tmp_path / "eab.yml",
+        "profiles:\n  - kid: yaml-kid\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n",
+    )
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": True,
+            "TIKRA_EAB_CONFIG_PATH": str(path),
+            "TIKRA_EAB_KID": "env-kid",
+        },
+    )
+
+    settings = Settings.from_environment()
+
+    assert settings.eab_kid is None
+    assert settings.eab_hmac_key is None
+    assert [profile.kid for profile in settings.eab_profiles] == ["yaml-kid"]
+
+
+def test_from_environment_skip_validation_uses_yaml_profile(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    path = _write_eab_yaml(
+        tmp_path / "eab.yml",
+        "profiles:\n  - kid: yaml-kid\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n",
+    )
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": False,
+            "TIKRA_SKIP_VALIDATION": True,
+            "TIKRA_EAB_CONFIG_PATH": str(path),
+        },
+    )
+
+    settings = Settings.from_environment()
+
+    assert settings.eab_required is True
+    assert settings.eab_config_path == path
+    assert [profile.kid for profile in settings.eab_profiles] == ["yaml-kid"]
+
+
+def test_from_environment_disabled_eab_ignores_env_keys(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _install_config_env(
+        monkeypatch,
+        {
+            "TIKRA_EAB_ENABLED": False,
+            "TIKRA_EAB_KID": "env-kid",
+            "TIKRA_EAB_HMAC_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY",
+        },
+        config_path=tmp_path / "missing.yml",
+    )
+
+    settings = Settings.from_environment()
+
+    assert settings.eab_required is False
+    assert settings.eab_kid is None
+    assert settings.eab_hmac_key is None
+    assert settings.eab_profiles == ()
+
+
+def test_eab_profile_store_hot_reload_and_failures(tmp_path: Path) -> None:
+    path = _write_eab_yaml(
+        tmp_path / "eab.yml",
+        "profiles:\n  - kid: first\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n    days_valid: 10\n",
+    )
+    store = EabProfileStore(path, load_eab_profiles(path))
+    assert [profile.kid for profile in store.get_profiles()] == ["first"]
+
+    _write_eab_yaml(
+        path,
+        "profiles:\n  - kid: second\n    hmac_key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY\n    days_valid: 20\n",
+    )
+    assert [profile.kid for profile in store.get_profiles()] == ["second"]
+
+    _write_eab_yaml(path, "profiles: []\n")
+    assert [profile.kid for profile in store.get_profiles()] == ["second"]
+
+    path.unlink()
+    assert store.get_profiles() == ()
+
+
+def test_eab_profile_store_keeps_missing_path_static_profiles(
+    tmp_path: Path,
+) -> None:
+    profile = EabProfile(kid="static", hmac_key="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY")
+    store = EabProfileStore(None, (profile,))
+    assert store.get_profiles() == (profile,)

@@ -4,20 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0B131E">
-  <meta name="description" content="Open-source ACME v2 server for MikroTik RouterOS. Tikra issues certificates through your own RouterOS CA for certbot, acme.sh and Caddy.">
+  <meta name="description" content="Open-source ACME v2 server for MikroTik RouterOS. Tikra issues certificates through your own RouterOS CA for RouterOS, certbot, acme.sh, lego, and Caddy.">
   <title>Tikra: Self-Hosted ACME Server for MikroTik RouterOS</title>
   <link rel="canonical" href="https://xpyctee.github.io/Tikra/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Tikra">
+  <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Tikra: Self-Hosted ACME Server for MikroTik RouterOS">
-  <meta property="og:description" content="Open-source ACME v2 registration authority that issues certificates through your own RouterOS CA. Works with certbot, acme.sh and Caddy.">
+  <meta property="og:description" content="Open-source ACME v2 registration authority that issues certificates through your own RouterOS CA. Works with RouterOS, certbot, acme.sh, lego, and Caddy.">
   <meta property="og:url" content="https://xpyctee.github.io/Tikra/">
   <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Tikra: self-hosted ACME server for MikroTik RouterOS">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Tikra: Self-Hosted ACME Server for MikroTik RouterOS">
-  <meta name="twitter:description" content="Open-source ACME v2 registration authority for MikroTik RouterOS, working with certbot, acme.sh and Caddy.">
+  <meta name="twitter:description" content="Open-source ACME v2 registration authority for MikroTik RouterOS, working with RouterOS, certbot, acme.sh, lego, and Caddy.">
+  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta name="twitter:image:alt" content="Tikra: self-hosted ACME server for MikroTik RouterOS">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,13 +33,15 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Tikra",
-    "description": "Lightweight ACME v2 Registration Authority that signs certificates through a MikroTik RouterOS certificate authority over REST. Works with certbot, acme.sh and Caddy.",
-    "featureList": ["ACME v2 registration authority", "MikroTik RouterOS REST API integration", "MikroTik RouterOS certificate authority", "Works with certbot, acme.sh and Caddy", "Self-hosted"],
+    "description": "Lightweight ACME v2 Registration Authority that signs certificates through a MikroTik RouterOS certificate authority over REST. Works with RouterOS, certbot, acme.sh, lego, and Caddy.",
+    "featureList": ["ACME v2 registration authority", "MikroTik RouterOS REST API integration", "MikroTik RouterOS certificate authority", "External Account Binding profiles", "Domain allowlisting", "Direct HTTPS with automatic certificate renewal", "Works with RouterOS, certbot, acme.sh, lego, and Caddy", "Self-hosted"],
     "url": "https://xpyctee.github.io/Tikra/",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Docker, Linux, MikroTik RouterOS",
     "license": "https://opensource.org/licenses/MIT",
     "codeRepository": "https://github.com/XpycTee/Tikra",
+    "sameAs": ["https://github.com/XpycTee/Tikra"],
+    "softwareHelp": "https://xpyctee.github.io/Tikra/docs/",
     "programmingLanguage": "Python",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "author": { "@type": "Person", "name": "XpycTee", "url": "https://github.com/XpycTee" }
@@ -56,8 +62,10 @@
       </button>
       <div class="nav-links" id="navLinks">
         <a href="#features">Features</a>
+        <a href="#clients">Clients</a>
         <a href="#architecture">How it works</a>
-        <a href="#start">Get started</a>
+        <a href="#deploy">Deploy</a>
+        <a href="#faq">FAQ</a>
         <a href="docs/">Docs</a>
         <a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a>
       </div>
@@ -73,6 +81,7 @@
           <div class="actions">
             <a class="btn btn--quiet" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">Open repository</a>
           </div>
+          <p class="hero__compat">Works with RouterOS 7.23+, certbot, acme.sh, lego, and Caddy.</p>
         </div>
 
         <figure class="install" id="start" aria-labelledby="install-title">
@@ -139,8 +148,58 @@
     <span class="tok-flag">start-on-boot</span><span class="tok-punct">=</span><span class="tok-string">yes</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/start</span> <span class="tok-string">tikra</span></pre>
           </div>
-          <figcaption class="install__caption">Set the environment variables and start the service.</figcaption>
+          <figcaption class="install__caption">Set the environment variables and start the service. <a href="docs/install/">Full installation guide</a>.</figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section class="section section--clients" id="clients" aria-labelledby="clients-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="clients-title">Works with standard ACME clients.</h2>
+          <p class="section-desc">Point any ACME v2 client at Tikra's <code>/directory</code> URL. Wildcard certificates use <code>dns-01</code> validation.</p>
+        </div>
+        <div class="clients__grid">
+          <article class="client">
+            <h3>RouterOS</h3>
+            <p>Built-in ACME client on RouterOS 7.23 or later.</p>
+            <pre><code>/certificate/add-acme name=tikra-test \
+    directory-url="http://acme.service.lan:8000/directory" \
+    domain-names=test.service.lan</code></pre>
+          </article>
+          <article class="client">
+            <h3>certbot</h3>
+            <p>Use a DNS plugin for wildcard certificates.</p>
+            <pre><code>certbot certonly \
+    --server http://acme.service.lan:8000/directory \
+    --standalone -d test.service.lan</code></pre>
+          </article>
+          <article class="client">
+            <h3>acme.sh</h3>
+            <p>Issue and install certificates with the standard shell client.</p>
+            <pre><code>acme.sh --issue \
+    --server http://acme.service.lan:8000/directory \
+    -d test.service.lan --standalone</code></pre>
+          </article>
+          <article class="client">
+            <h3>lego</h3>
+            <p>Go ACME client with HTTP-01 and DNS-01 providers.</p>
+            <pre><code>lego --server http://acme.service.lan:8000/directory \
+    --domains test.service.lan --http run</code></pre>
+          </article>
+          <article class="client client--wide">
+            <h3>Caddy</h3>
+            <p>Set <code>acme_ca</code> in the global options and let Caddy renew certificates automatically.</p>
+            <pre><code>{
+    acme_ca http://acme.service.lan:8000/directory
+}
+
+test.service.lan {
+    respond "ok"
+}</code></pre>
+          </article>
+        </div>
+        <p class="section-note">The ACME protocol does not replace PKI trust: clients must trust your RouterOS signing CA where they validate the certificate chain. <code>http-01</code> also requires the client's HTTP server to be reachable by Tikra.</p>
       </div>
     </section>
 
@@ -148,15 +207,15 @@
       <div class="container arch">
         <div class="arch__copy">
           <h2 id="arch-title">How Tikra issues a certificate.</h2>
-          <p class="section-desc">Tikra is the registration authority between ACME clients and RouterOS.</p>
+          <p class="section-desc">Tikra is the registration authority between ACME clients and RouterOS. It validates <code>http-01</code> or <code>dns-01</code> challenges, then forwards the validated CSR to RouterOS over REST for signing with your configured CA.</p>
           <ol class="steps">
             <li class="step">
               <h3>ACME client creates an order</h3>
-              <p>certbot, acme.sh and Caddy start a standard ACME request.</p>
+              <p>RouterOS, certbot, acme.sh, lego, or Caddy starts a standard ACME request.</p>
             </li>
             <li class="step">
               <h3>Tikra handles the ACME exchange</h3>
-              <p>Tikra processes the protocol workflow and challenges.</p>
+              <p>Tikra processes the protocol workflow, validates challenges, and checks domain allowlists and EAB profiles.</p>
             </li>
             <li class="step">
               <h3>RouterOS issues the certificate</h3>
@@ -167,7 +226,7 @@
         <figure class="diagram" aria-label="Architecture: ACME client talks to Tikra over ACME, and Tikra connects to the MikroTik RouterOS certificate authority over REST">
           <div class="diagram__node">
             <strong>ACME client</strong>
-            <span>External client</span>
+            <span>RouterOS · certbot · acme.sh · lego · Caddy</span>
           </div>
           <div class="diagram__down">
             <span class="diagram__arrow" aria-hidden="true">↕</span>
@@ -212,20 +271,213 @@
         <div class="features__rows">
           <article class="feature">
             <h3>ACME v2 protocol</h3>
-            <p>An ACME-facing registration authority for compatible clients.</p>
+            <p>RFC 8555 endpoints for accounts, orders, authorizations, challenges, finalization, revocation, and account key rollover.</p>
           </article>
           <article class="feature">
-            <h3>RouterOS REST integration</h3>
-            <p>Signs certificates through the RouterOS REST API and your CA.</p>
+            <h3>RouterOS CA signing</h3>
+            <p>Signs certificates through the RouterOS REST API using an existing signing CA. Tikra does not create or replace the CA.</p>
           </article>
           <article class="feature">
-            <h3>ACME ecosystem</h3>
-            <p>Works with acme.sh, certbot and Caddy instead of a custom client.</p>
+            <h3>External Account Binding</h3>
+            <p>Single-key EAB or multiple profiles, each with its own domain allowlist and certificate lifetime.</p>
           </article>
           <article class="feature">
-            <h3>Self-hosted approach</h3>
-            <p>Keeps the service inside infrastructure you manage.</p>
+            <h3>Domain allowlist</h3>
+            <p>Comma-separated DNS names or <code>*.</code> wildcard patterns restrict which domains clients can request. An empty list allows all DNS names.</p>
           </article>
+          <article class="feature">
+            <h3>Direct HTTPS</h3>
+            <p>Optional HTTPS listener with manual PEM files or a certificate issued and renewed automatically through the RouterOS CA.</p>
+          </article>
+          <article class="feature">
+            <h3>Structured logging</h3>
+            <p>UTC key=value logs with an <code>X-Request-ID</code> on every response and per-component log levels. Secrets and tokens are not logged.</p>
+          </article>
+          <article class="feature">
+            <h3>Health checks</h3>
+            <p><code>/livez</code> reports process liveness and <code>/readyz</code> verifies RouterOS connectivity and authentication.</p>
+          </article>
+          <article class="feature">
+            <h3>Self-hosted and open</h3>
+            <p>Docker, Docker Compose, and native RouterOS container deployments. MIT licensed, with SQLite data in a persistent volume.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--deploy" id="deploy" aria-labelledby="deploy-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="deploy-title">Run it where your network lives.</h2>
+          <p class="section-desc">Deploy Tikra next to RouterOS or anywhere it can reach the REST API. The container runs as a non-root user and validates its configuration at startup.</p>
+        </div>
+        <div class="deploy__grid">
+          <article class="deploy-option">
+            <h3>Docker</h3>
+            <p>Run the published image with your RouterOS CA settings in environment variables.</p>
+            <ul>
+              <li>Image <code>ghcr.io/xpyctee/tikra:latest</code></li>
+              <li>Persistent <code>/data</code> volume for SQLite and HTTPS files</li>
+              <li>Built-in healthcheck against <code>/livez</code></li>
+            </ul>
+            <a class="text-link" href="docs/install/#docker">Docker install guide</a>
+          </article>
+          <article class="deploy-option">
+            <h3>Docker Compose</h3>
+            <p>Use the repository compose file with an <code>.env</code> file for repeatable deployments.</p>
+            <ul>
+              <li>Reads <code>TIKRA_*</code> settings from <code>.env</code></li>
+              <li>Publishes HTTP and HTTPS ports</li>
+              <li>Keeps the database in the <code>tikra-data</code> volume</li>
+            </ul>
+            <a class="text-link" href="docs/install/#docker-compose">Compose guide</a>
+          </article>
+          <article class="deploy-option">
+            <h3>MikroTik container</h3>
+            <p>Run Tikra on RouterOS 7.23 or later, next to the CA that signs its certificates.</p>
+            <ul>
+              <li><code>container</code> package and container mode enabled</li>
+              <li>External disk mounted as <code>disk1</code></li>
+              <li>Signing CA and restricted REST user prepared first</li>
+            </ul>
+            <a class="text-link" href="docs/install/#mikrotik-container">MikroTik container guide</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--config" id="config" aria-labelledby="config-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="config-title">Configuration and safety.</h2>
+          <p class="section-desc">Tikra reads configuration from environment variables and <code>.env</code> at startup. Here are the settings that matter most.</p>
+        </div>
+        <div class="config__grid">
+          <article class="config-card">
+            <h3>Key settings</h3>
+            <div class="env-table-wrap">
+              <table class="env-table">
+                <thead>
+                  <tr><th scope="col">Variable</th><th scope="col">Purpose</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>TIKRA_BASE_URL</code></td><td>Public ACME scheme, host, and optional path prefix.</td></tr>
+                  <tr><td><code>TIKRA_ALLOWED_DOMAINS</code></td><td>Allowed DNS names or <code>*.</code> wildcard patterns.</td></tr>
+                  <tr><td><code>TIKRA_MIKROTIK_URL</code></td><td>RouterOS REST URL with an optional <code>/rest</code> path.</td></tr>
+                  <tr><td><code>TIKRA_MIKROTIK_USER</code></td><td>Dedicated RouterOS REST user for Tikra.</td></tr>
+                  <tr><td><code>TIKRA_MIKROTIK_PASSWORD</code></td><td>Password for that REST user.</td></tr>
+                  <tr><td><code>TIKRA_MIKROTIK_SIGNING_CA_NAME</code></td><td>Existing RouterOS CA that signs validated CSRs.</td></tr>
+                  <tr><td><code>TIKRA_HTTPS_ENABLED</code></td><td>Enable the direct HTTPS listener.</td></tr>
+                  <tr><td><code>TIKRA_EAB_ENABLED</code></td><td>Require External Account Binding for new accounts.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <a class="text-link" href="docs/configuration/">All configuration options</a>
+          </article>
+          <article class="config-card">
+            <h3>Before you expose it</h3>
+            <ul class="check-list">
+              <li>Create the signing CA on RouterOS first. Tikra does not create or replace it.</li>
+              <li>Restrict the RouterOS REST user to the Tikra container or host address in the user's <code>address</code> field.</li>
+              <li>Prefer HTTPS for RouterOS REST. Plain HTTP is accepted with a startup warning because credentials travel unencrypted.</li>
+              <li>Keep <code>TIKRA_SKIP_VALIDATION</code> off outside trusted test environments. It always requires EAB and keeps the domain allowlist active.</li>
+              <li>Certificates are trusted only by systems that trust your RouterOS signing CA.</li>
+              <li>Review <code>docs/configuration/</code> before exposing Tikra beyond a lab network.</li>
+            </ul>
+            <a class="text-link" href="docs/routeros/">Prepare RouterOS</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band--health" aria-labelledby="health-title">
+      <div class="container health">
+        <div class="health__copy">
+          <h2 id="health-title">Ready checks and clear logs.</h2>
+          <p class="section-desc">Tikra exposes health endpoints for probes and writes structured logs to standard error for your container or service manager.</p>
+        </div>
+        <ul class="health__list">
+          <li><code>GET /directory</code><span>ACME directory resource and metadata.</span></li>
+          <li><code>GET /livez</code><span>Process liveness check.</span></li>
+          <li><code>GET /readyz</code><span>Readiness check including RouterOS connectivity and authentication.</span></li>
+          <li><code>X-Request-ID</code><span>Present on every HTTP response and included in logs to follow one request end to end.</span></li>
+          <li><code>TIKRA_LOG_LEVELS</code><span>Enable details for selected components, for example <code>tikra.auth=DEBUG,tikra.ca=DEBUG</code>.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section section--docs" id="docs" aria-labelledby="docs-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="docs-title">Documentation.</h2>
+          <p class="section-desc">Installation, configuration, RouterOS setup, and the ACME flow are documented in detail.</p>
+        </div>
+        <div class="docs__grid">
+          <a class="doc-link" href="docs/">
+            <h3>Overview</h3>
+            <p>What Tikra is, supported ACME clients, and architecture.</p>
+            <span>Read →</span>
+          </a>
+          <a class="doc-link" href="docs/install/">
+            <h3>Installation</h3>
+            <p>Docker, Docker Compose, and MikroTik container deployment.</p>
+            <span>Read →</span>
+          </a>
+          <a class="doc-link" href="docs/configuration/">
+            <h3>Configuration</h3>
+            <p>Environment variables, direct HTTPS, EAB profiles, and logging.</p>
+            <span>Read →</span>
+          </a>
+          <a class="doc-link" href="docs/routeros/">
+            <h3>RouterOS CA provider</h3>
+            <p>Preparing RouterOS, the signing CA, and the REST user.</p>
+            <span>Read →</span>
+          </a>
+          <a class="doc-link" href="docs/acme/">
+            <h3>ACME flow</h3>
+            <p>Endpoints, health checks, and validation modes.</p>
+            <span>Read →</span>
+          </a>
+          <a class="doc-link" href="docs/faq/">
+            <h3>FAQ</h3>
+            <p>Common questions, trust, and project stability.</p>
+            <span>Read →</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--faq" id="faq" aria-labelledby="faq-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="faq-title">Questions, answered.</h2>
+          <p class="section-desc">The details that come up most often when running a private ACME authority.</p>
+        </div>
+        <div class="faq__list">
+          <details class="faq-item">
+            <summary>Is Tikra a replacement for Let's Encrypt?</summary>
+            <p>No. Tikra is a self-hosted ACME Registration Authority, not a publicly trusted certificate authority. It issues certificates signed by your own RouterOS CA, and those certificates are trusted only on systems that trust that CA.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does Tikra support wildcard certificates?</summary>
+            <p>Yes, with <code>dns-01</code> validation. Wildcard authorizations contain only the <code>dns-01</code> challenge.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Which RouterOS versions are supported?</summary>
+            <p>RouterOS 7.23 or later is required to run Tikra as a RouterOS container. The container configuration is tested on RouterOS 7.24.8 CHR arm64.</p>
+          </details>
+          <details class="faq-item">
+            <summary>How do clients trust certificates issued by my RouterOS CA?</summary>
+            <p>Import your RouterOS root CA certificate into the trust store of every system that must trust the issued certificates. Issued chains include the RouterOS CA, but clients still need to trust that root.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Does Tikra support External Account Binding?</summary>
+            <p>Yes. Set <code>TIKRA_EAB_ENABLED=true</code> with <code>TIKRA_EAB_KID</code> and <code>TIKRA_EAB_HMAC_KEY</code> for a single profile, or provide a multi-profile file at <code>TIKRA_EAB_CONFIG_PATH</code> (default <code>/config/eab.yml</code>). See <a href="docs/configuration/#external-account-binding-profiles">External Account Binding profiles</a>.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Is Tikra production-ready?</summary>
+            <p>Tikra is in beta (<code>v1.3.0-beta.2</code>). Test it in a lab, back up <code>&lt;TIKRA_DATA_DIR&gt;/tikra.db</code>, and review <a href="https://github.com/XpycTee/Tikra/blob/main/SECURITY.md">SECURITY.md</a> before exposing it to other systems.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -254,6 +506,8 @@
         <a href="docs/">Docs</a>
         <a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a>
         <a href="https://github.com/XpycTee/Tikra/issues" target="_blank" rel="noreferrer">Issues</a>
+        <a href="https://github.com/XpycTee/Tikra/releases" target="_blank" rel="noreferrer">Releases</a>
+        <a href="https://github.com/XpycTee" target="_blank" rel="noreferrer">Author</a>
       </div>
     </div>
   </footer>

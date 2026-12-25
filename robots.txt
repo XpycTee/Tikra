@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://xpyctee.github.io/Tikra/sitemap.xml
+Sitemap: https://xpyctee.github.io/Tikra/docs/sitemap.xml

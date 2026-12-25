@@ -26,7 +26,7 @@ The application signs certificates through `RouterOSCAProvider` by default, usin
 - `tikra/services/`: challenge validation and CA provider implementations.
 - `tests/`: pytest suite; test modules correspond to source areas.
 - `example.env`: copyable development configuration.
-- `README.md`: detailed public configuration and mode documentation.
+- `docs/`: Markdown documentation sources published with MkDocs Material to GitHub Pages. `README.md` is the short repository entry point.
 
 ## Setup
 
@@ -41,7 +41,7 @@ cp example.env .env
 
 Keep `.env` local. It is ignored by Git and may contain EAB HMAC secrets. `TIKRA_BASE_URL` is required. The default data directory is `/data`; for local development, set `TIKRA_DATA_DIR=./data` or another writable path.
 
-Configuration is read at application startup from `core/config.py` and `.env`. The complete supported configuration is documented in `README.md`.
+Configuration is read at application startup from `core/config.py` and `.env`. The complete supported configuration is documented in `docs/configuration.md`.
 
 ## Development Workflow
 
@@ -57,7 +57,7 @@ Start the configured server:
 .venv/bin/uvicorn tikra.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The VS Code launch configuration provides the same command. Before changing configuration behavior, read `README.md` and `tests/test_config.py` to confirm the supported settings and their validation rules.
+The VS Code launch configuration provides the same command. Before changing configuration behavior, read `docs/configuration.md` and `tests/test_config.py` to confirm the supported settings and their validation rules.
 
 ## Testing
 
@@ -138,5 +138,5 @@ The launcher prefers the `TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT` settings an
 - Add focused tests for behavior changes, especially ACME status transitions, JWS/EAB validation, domain allowlisting, challenge checks, persistence, and X.509/CSR handling.
 - For ACME endpoint changes, check the directory metadata and public base URL behavior as well as the endpoint response.
 - Run the full pytest suite after changes to shared models, middleware, configuration, dependencies, or route serialization.
-- Update `README.md` and `example.env` when adding or changing public environment variables.
+- Update `docs/` and `example.env` when adding or changing public environment variables.
 - Preserve RouterOS as the default CA provider and keep `DummyCAProvider` restricted to debug mode. Change or expand CA-provider behavior only when the request explicitly covers it.

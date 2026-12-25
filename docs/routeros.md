@@ -1,0 +1,91 @@
+# RouterOS CA provider
+
+Tikra signs through an existing RouterOS CA by default. Set the RouterOS URL,
+REST credentials, and the name of that CA. Tikra still runs the ACME flow and
+sends each validated CSR to RouterOS for signing. Tikra does not create or
+manage the RouterOS CA.
+
+For local development, set `TIKRA_DEBUG=true` to select the in-memory
+`DummyCAProvider`. This setting overrides `TIKRA_CA_PROVIDER`. At startup,
+Tikra rejects `TIKRA_CA_PROVIDER=dummy` unless debug mode is on.
+
+## Preparing RouterOS
+
+Configure the following objects before starting Tikra with the RouterOS provider:
+
+1. Create a CA certificate in the RouterOS certificate store, or use an existing
+   CA that you control. This certificate is the root/signing CA. The CA name in
+   `TIKRA_MIKROTIK_SIGNING_CA_NAME` must match the certificate exactly. Tikra
+   does not create or replace the root CA.
+2. Create a separate RouterOS user for Tikra, and set `TIKRA_MIKROTIK_USER` and
+   `TIKRA_MIKROTIK_PASSWORD`. Always restrict the user to the IP address of the
+   Tikra container or host in the user's `address` field, so no other host can
+   use the credentials:
+
+    !!! warning
+        Without the `address=CONTAINER_IP` restriction, a leaked RouterOS user
+        password grants full REST access to the CA from any network host.
+
+    ```routeros
+    /user/add acme-bot address=CONTAINER_IP name=acme-bot password=... group=tikra
+    ```
+
+3. Create a dedicated group or use an existing group with these policies:
+   `rest-api`, `api`, `read`, `write`, `sensitive`, `ftp`, `policy`, and `test`.
+   Assign the group to the Tikra REST user.
+   These policies cover the REST operations that Tikra uses. Tikra lists and
+   exports certificates, signs and revokes certificates, and uploads, reads, and
+   deletes temporary CSR and exported files.
+4. Enable the HTTPS REST API on a private address or dedicated management
+   interface. Set `TIKRA_MIKROTIK_URL` to the `https://<host>` or
+   `https://<host>/rest` URL. Restrict access to the Tikra host with RouterOS
+   firewall rules. Tikra accepts a plain `http://` RouterOS URL and logs a
+   startup warning. Use plain HTTP only on a trusted private or testing
+   network, because REST credentials would travel unencrypted.
+5. Install a trusted certificate for the RouterOS HTTPS service. Generate or
+   import a server certificate for the RouterOS management hostname, or issue it
+   with the root CA used by your private PKI. The certificate must match the
+   hostname in `TIKRA_MIKROTIK_URL`. Tikra verifies the RouterOS HTTPS
+   certificate by default.
+6. Check whether the certificate for the RouterOS HTTPS service chains to a
+   private CA that is not in the system trust store. If it does, set
+   `TIKRA_MIKROTIK_TLS_CA_FILE` to a PEM file containing that CA certificate or
+   its CA bundle.
+   This file lets Tikra verify RouterOS's HTTPS identity. It is separate from
+   `TIKRA_MIKROTIK_SIGNING_CA_NAME`, which selects the CA that RouterOS uses to
+   sign ACME-validated CSRs. When the RouterOS HTTPS certificate chains to a CA
+   that the system trusts, leave the file unset. Do not include credentials in
+   `TIKRA_MIKROTIK_URL`. On a trusted private or testing network only, set
+   `TIKRA_MIKROTIK_TLS_VERIFY=false` to disable TLS verification for requests to
+   RouterOS.
+
+The TLS setup for RouterOS REST is separate from ACME challenge validation. The
+ACME server and the configured domain infrastructure provide HTTP-01 and DNS-01
+trust and reachability. The root CA stored on RouterOS does not affect those
+checks.
+
+Tikra uses these REST operations:
+
+- list certificates
+- upload a temporary CSR file
+- sign a certificate request with the configured CA
+- revoke an issued certificate by its Tikra name prefix
+- revoke conflicting Tikra certificates before re-issuing for the same name
+- export the leaf and CA certificates
+- read exported certificate files
+- remove temporary CSR and exported files
+
+RouterOS limits `/file` text contents to under 60 KiB and `/file/read` responses
+to 32 KiB per request. RouterOS retains issued certificates in its certificate
+store, including revoked certificates. Tikra removes only its temporary CSR and
+exported files. Tikra does not delete certificates from RouterOS, so revocation
+keeps working for certificates that RouterOS reports as in use.
+
+RouterOS rejects a signing request when its certificate store already has a
+valid certificate with the same common name. Before it retries, Tikra revokes
+only certificates it created itself: names matching its `tikra-` certificate
+prefix with the same common name. Certificates created by RouterOS's own ACME client or
+managed manually are never revoked automatically. If a conflicting certificate
+does not belong to Tikra, issuance fails with the ACME error
+`rejectedIdentifier`. The problem detail lists the conflicting certificate names
+so an operator can remove or revoke the certificate manually.

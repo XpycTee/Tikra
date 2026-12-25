@@ -6,7 +6,7 @@
 
 - [ ] `.venv/bin/python -m pytest -q` passes
 - [ ] Added or updated tests for behavior changes
-- [ ] Updated `README.md` and `example.env` for configuration changes
+- [ ] Updated `docs/` and `example.env` for configuration changes
 
 ## Notes
 

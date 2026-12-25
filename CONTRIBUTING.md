@@ -50,7 +50,7 @@ Tests use temporary paths and databases. Do not run tests against
   X.509/CSR handling.
 - Keep ACME error responses consistent with `tikra/core/exceptions.py`.
 - Preserve ACME JWS nonce, `Replay-Nonce`, and RFC error-type behavior.
-- Update `README.md` and `example.env` when public environment variables change.
+- Update `docs/` and `example.env` when public environment variables change.
 - Do not add a new formatter or linter without a separate project decision.
 
 ## Security

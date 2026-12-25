@@ -1,0 +1,138 @@
+# ACME flow
+
+Tikra implements this flow:
+
+1. `GET /directory` describes the nonce, account, order, revocation, and `key-change` endpoints, plus directory metadata.
+2. `HEAD` or `GET /new-nonce` issues a fresh Replay-Nonce.
+3. `POST /new-acct` creates or retrieves an account.
+4. `POST /key-change` rolls over the account key.
+5. `POST /new-order` creates a pending order and authorization challenges.
+6. `POST /challenge/{public_id}` performs `http-01` or `dns-01` validation.
+7. `POST /order/{public_id}/finalize` validates the CSR and requests certificate issuance.
+8. `POST /cert/{public_id}` downloads the PEM certificate chain.
+9. `POST /revoke-cert` revokes a certificate issued by Tikra.
+
+Public resource URLs use an opaque 32-character hexadecimal `public_id`
+(UUID4 without hyphens) for accounts, orders, authorizations, and challenges.
+Internal integer IDs are not accepted in URLs. Tikra migrates existing
+databases on startup and assigns `public_id` values.
+
+ACME POST operations use JWS. New-account requests carry a `jwk`, and most later
+requests carry an account `kid`. Revocation accepts either the issuing
+account's `kid` or a `jwk` matching the certificate's public key. The payload
+contains the base64url-encoded DER certificate and may include a revocation
+`reason` from RFC 5280.
+
+The directory always includes `meta.externalAccountRequired` with the value
+matching the EAB configuration. The `/key-change` endpoint implements RFC 8555
+Section 7.3.5: the client signs the outer JWS with the current account key and
+the inner JWS with the new key. The request must match the account URL
+and current account key. On success, the account ID, orders, and authorizations
+remain intact, and the old account key can no longer authenticate requests. If
+the new key already belongs to another account, Tikra returns `409 Conflict`
+with that account's URL in the `Location` header.
+
+A successful key rollover returns an empty `200` response. A successful
+revocation also returns an empty `200` response. A repeated revocation returns
+`alreadyRevoked`. Tikra treats the revocation reason as an advisory hint.
+RouterOS's `issued-revoke` operation does not accept a reason value.
+
+After signing, Tikra matches the new RouterOS certificate to the order's CSR.
+It sets the certificate name to `tikra-{public_id[:12]}-{first_domain}`, using
+the first 12 hexadecimal characters of the order's public ID. To revoke a
+certificate, Tikra finds the name prefix from the order that issued it. This
+avoids ambiguity when a certificate's common name differs from its SANs.
+
+The order public ID is random, so the certificate name does not repeat after
+you recreate Tikra's database. This also keeps new orders from colliding with
+old RouterOS certificate names. Legacy numeric Tikra certificate names are still
+recognized as Tikra-owned during conflict cleanup.
+
+RouterOS refuses to sign a CSR when a valid certificate with the same common
+name already exists. In that case, Tikra revokes the conflicting Tikra
+certificates and retries the signing request once. This lets renewal and
+re-issuance work on the same domain without removing RouterOS certificate
+entries manually. It still works after you recreate Tikra's state. Tikra marks
+superseded orders it knows about as revoked, so their `/revoke-cert` requests
+return `alreadyRevoked`. If the remaining conflict is with a certificate not
+created by Tikra, Tikra returns `rejectedIdentifier` with the conflicting
+certificate names in the problem detail.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/directory` | Directory resource |
+| `HEAD`, `GET` | `/new-nonce` | Replay-Nonce |
+| `POST` | `/new-acct` | Create or retrieve an account |
+| `POST` | `/key-change` | Roll over the account key |
+| `POST` | `/new-order` | Create an order |
+| `POST` | `/order/{public_id}` | POST-as-GET order status |
+| `POST` | `/authz/{public_id}` | POST-as-GET authorization |
+| `POST` | `/challenge/{public_id}` | Start challenge validation |
+| `POST` | `/order/{public_id}/finalize` | Validate CSR and issue certificate |
+| `POST` | `/cert/{public_id}` | Download certificate chain |
+| `POST` | `/revoke-cert` | Revoke a certificate |
+| `GET` | `/livez` | Process liveness check |
+| `GET` | `/readyz` | Readiness check, including RouterOS connectivity |
+
+## Health checks
+
+`GET /livez` returns `200 OK` with `application/json` when the process is
+running:
+
+```json
+{"status": "ok"}
+```
+
+`GET /readyz` checks connectivity and authentication against RouterOS with
+`GET /system/resource` and returns `application/health+json`. When RouterOS is
+reachable, the response is `200 OK`:
+
+```json
+{
+  "status": "pass",
+  "checks": {
+    "mikrotik": {"status": "pass"}
+  }
+}
+```
+
+When the check fails, the response is `503 Service Unavailable`:
+
+```json
+{
+  "status": "fail",
+  "checks": {
+    "mikrotik": {"status": "fail", "output": "connection refused"}
+  }
+}
+```
+
+In debug mode with the dummy CA provider, the `mikrotik` check always passes.
+Both endpoints send `Cache-Control: no-store`. Like all responses, they also
+include a `Replay-Nonce` header and an `X-Request-ID` header.
+
+## Validation modes
+
+### Standard validation
+
+With `TIKRA_SKIP_VALIDATION=false`, each non-wildcard authorization contains `http-01` and `dns-01` challenges. Wildcard authorizations contain only `dns-01`.
+
+The HTTP validator requires:
+
+```text
+http://<domain>/.well-known/acme-challenge/<token>
+```
+
+to return the exact account key authorization.
+
+The DNS validator computes the RFC 8555 key authorization digest and checks a TXT record at:
+
+```text
+_acme-challenge.<domain>
+```
+
+### Skip-validation mode
+
+With `TIKRA_SKIP_VALIDATION=true`, Tikra marks newly created authorizations and orders ready immediately. Tikra requires EAB credentials or an EAB YAML profile and still enforces the domain allowlist.
+
+Use this mode only in isolated or trusted environments.

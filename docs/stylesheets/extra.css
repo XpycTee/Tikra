@@ -1,0 +1,167 @@
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&display=swap");
+
+:root,
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: #0B131E;
+  --md-default-bg-color--light: #101D2C;
+  --md-default-bg-color--lighter: #162636;
+  --md-default-bg-color--lightest: rgba(240, 246, 252, 0.07);
+  --md-default-fg-color: #F0F6FC;
+  --md-default-fg-color--light: #C6D3E3;
+  --md-default-fg-color--lighter: #8B9BB4;
+  --md-default-fg-color--lightest: #556D87;
+  --md-primary-fg-color: #0B131E;
+  --md-primary-fg-color--light: #101D2C;
+  --md-primary-fg-color--dark: #07131B;
+  --md-primary-bg-color: #F0F6FC;
+  --md-primary-bg-color--light: #C6D3E3;
+  --md-accent-fg-color: #42F5D7;
+  --md-accent-fg-color--transparent: rgba(66, 245, 215, 0.12);
+  --md-accent-bg-color: #07131B;
+  --md-accent-bg-color--light: rgba(7, 19, 27, 0.7);
+  --md-typeset-color: #F0F6FC;
+  --md-typeset-a-color: #42F5D7;
+  --md-typeset-table-color: #1E2D3F;
+  --md-typeset-table-color--light: rgba(240, 246, 252, 0.04);
+  --md-typeset-kbd-color: #162636;
+  --md-typeset-kbd-accent-color: #101D2C;
+  --md-typeset-kbd-border-color: #1E2D3F;
+  --md-typeset-mark-color: rgba(66, 245, 215, 0.25);
+  --md-code-bg-color: #101D2C;
+  --md-code-bg-color--light: rgba(16, 29, 44, 0.9);
+  --md-code-bg-color--lighter: rgba(16, 29, 44, 0.55);
+  --md-code-fg-color: #F0F6FC;
+  --md-code-hl-color: #42F5D7;
+  --md-code-hl-keyword-color: #42F5D7;
+  --md-code-hl-string-color: #F0F6FC;
+  --md-code-hl-number-color: #42F5D7;
+  --md-code-hl-constant-color: #42F5D7;
+  --md-code-hl-function-color: #42F5D7;
+  --md-code-hl-name-color: #F0F6FC;
+  --md-code-hl-variable-color: #C6D3E3;
+  --md-code-hl-operator-color: #7E93AC;
+  --md-code-hl-punctuation-color: #7E93AC;
+  --md-code-hl-comment-color: #8B9BB4;
+  --md-footer-bg-color: #101D2C;
+  --md-footer-bg-color--dark: #0B131E;
+  --md-footer-fg-color: #F0F6FC;
+  --md-footer-fg-color--light: #C6D3E3;
+  --md-footer-fg-color--lighter: #8B9BB4;
+  --md-admonition-bg-color: #101D2C;
+  --md-admonition-fg-color: #F0F6FC;
+  --md-warning-fg-color: #0B131E;
+  --md-warning-bg-color: #42F5D7;
+}
+
+body {
+  font-feature-settings: "kern", "liga";
+}
+
+.md-header {
+  background-color: #0B131E;
+  border-bottom: 1px solid #1E2D3F;
+}
+
+.md-header__title,
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4 {
+  font-family: "Space Grotesk", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.md-typeset h1 {
+  color: #F0F6FC;
+}
+
+.md-typeset h2,
+.md-typeset h3,
+.md-typeset h4 {
+  color: #F0F6FC;
+}
+
+.md-typeset code,
+.md-typeset pre {
+  border-radius: 10px;
+}
+
+.md-typeset pre > code {
+  padding: 1em 1.2em;
+}
+
+.md-nav__title,
+.md-nav__link {
+  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+.md-nav__link--active,
+.md-nav__link:is(:focus, :hover) {
+  color: #42F5D7;
+}
+
+.md-search__form {
+  background-color: #101D2C;
+  border: 1px solid #1E2D3F;
+  border-radius: 10px;
+}
+
+.md-search__form:hover {
+  background-color: #162636;
+}
+
+.md-typeset .admonition,
+.md-typeset details {
+  border-radius: 10px;
+  border-color: #1E2D3F;
+}
+
+.md-typeset .admonition.warning,
+.md-typeset details.warning {
+  border-color: #42F5D7;
+}
+
+.md-typeset .admonition.important,
+.md-typeset details.important {
+  border-color: #42F5D7;
+}
+
+.md-typeset table:not([class]) {
+  border-radius: 10px;
+}
+
+.md-typeset table:not([class]) th {
+  background-color: #101D2C;
+}
+
+.md-header__link {
+  display: inline-flex;
+  align-items: center;
+  height: 1.6rem;
+  margin-left: 0.4rem;
+  padding: 0 0.6rem;
+  border: 1px solid #556D87;
+  border-radius: 10px;
+  color: #F0F6FC;
+  font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.6rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.md-header__link:hover,
+.md-header__link:focus-visible {
+  border-color: #42F5D7;
+  color: #42F5D7;
+  background-color: #101D2C;
+}
+
+@media screen and (max-width: 44.984375em) {
+  .md-header__link {
+    margin-left: 0;
+    padding: 0 0.5rem;
+  }
+}

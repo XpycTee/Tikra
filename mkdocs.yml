@@ -1,0 +1,56 @@
+site_name: Tikra
+site_url: https://xpyctee.github.io/Tikra/docs/
+repo_url: https://github.com/XpycTee/Tikra
+repo_name: XpycTee/Tikra
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: site
+exclude_docs: |
+  overrides/
+
+theme:
+  name: material
+  custom_dir: docs/overrides
+  language: en
+  logo: assets/favicon.svg
+  favicon: assets/favicon.svg
+  font:
+    text: IBM Plex Sans
+    code: IBM Plex Mono
+  palette:
+    scheme: slate
+    primary: black
+    accent: cyan
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.action.edit
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+    - toc.follow
+
+nav:
+  - Overview: index.md
+  - Installation: install.md
+  - Configuration: configuration.md
+  - RouterOS CA: routeros.md
+  - ACME flow: acme.md
+  - FAQ: faq.md
+  - Development: development.md
+
+extra_css:
+  - stylesheets/extra.css
+
+copyright: Open-source ACME Registration Authority. MIT License.
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - tables
+  - toc:
+      permalink: true

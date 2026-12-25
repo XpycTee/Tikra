@@ -1,4 +1,4 @@
-# Tikra — Self-Hosted ACME Server for MikroTik RouterOS
+# Tikra: Self-Hosted ACME Server for MikroTik RouterOS
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/XpycTee/Tikra/tests.yml?branch=main&style=for-the-badge&label=tests)](https://github.com/XpycTee/Tikra/actions/workflows/tests.yml)
 [![Container](https://img.shields.io/badge/ghcr.io-xpyctee%2Ftikra-blue?style=for-the-badge)](https://github.com/XpycTee/Tikra/pkgs/container/tikra)

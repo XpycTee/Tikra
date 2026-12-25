@@ -6,6 +6,10 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
+        <meta name="description" content="Prepare RouterOS for Tikra: create the signing CA, configure a restricted REST user, and connect Tikra to the RouterOS REST API with this setup guide.">
+      
+      
+        <meta name="author" content="XpycTee">
       
       
         <link rel="canonical" href="https://xpyctee.github.io/Tikra/docs/routeros/">
@@ -25,7 +29,7 @@
     
     
       
-        <title>RouterOS CA - Tikra</title>
+        <title>RouterOS CA Setup for the ACME Server - Tikra</title>
       
     
     
@@ -59,6 +63,43 @@
 
     
     
+  
+  
+  
+  
+  
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Tikra">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="RouterOS CA Setup for the ACME Server - Tikra">
+  <meta property="og:description" content="Prepare RouterOS for Tikra: create the signing CA, configure a restricted REST user, and connect Tikra to the RouterOS REST API with this setup guide.">
+  <meta property="og:url" content="https://xpyctee.github.io/Tikra/docs/routeros/">
+  
+  <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta property="og:image:alt" content="RouterOS CA Setup for the ACME Server - Tikra">
+  
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="RouterOS CA Setup for the ACME Server - Tikra">
+  <meta name="twitter:description" content="Prepare RouterOS for Tikra: create the signing CA, configure a restricted REST user, and connect Tikra to the RouterOS REST API with this setup guide.">
+  
+  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta name="twitter:image:alt" content="RouterOS CA Setup for the ACME Server - Tikra">
+  
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {"@type": "ListItem", "position": 1, "name": "Tikra", "item": "https://xpyctee.github.io/Tikra/"},
+      {"@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://xpyctee.github.io/Tikra/docs/"}
+      ,
+      {"@type": "ListItem", "position": 3, "name": "RouterOS CA Setup for the ACME Server", "item": "https://xpyctee.github.io/Tikra/docs/routeros/"}
+      
+    ]
+  }
+  </script>
+  
+
   </head>
   
   
@@ -111,7 +152,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              RouterOS CA
+              RouterOS CA Setup for the ACME Server
             
           </span>
         </div>
@@ -601,6 +642,9 @@ so an operator can remove or revoke the certificate manually.</p>
 
 
 
+
+  
+  
 
 
 

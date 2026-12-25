@@ -6,6 +6,10 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
+        <meta name="description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
+      
+      
+        <meta name="author" content="XpycTee">
       
       
         <link rel="canonical" href="https://xpyctee.github.io/Tikra/docs/acme/">
@@ -25,7 +29,7 @@
     
     
       
-        <title>ACME flow - Tikra</title>
+        <title>ACME v2 Flow, Endpoints, and Validation - Tikra</title>
       
     
     
@@ -59,6 +63,43 @@
 
     
     
+  
+  
+  
+  
+  
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Tikra">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="ACME v2 Flow, Endpoints, and Validation - Tikra">
+  <meta property="og:description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
+  <meta property="og:url" content="https://xpyctee.github.io/Tikra/docs/acme/">
+  
+  <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta property="og:image:alt" content="ACME v2 Flow, Endpoints, and Validation - Tikra">
+  
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ACME v2 Flow, Endpoints, and Validation - Tikra">
+  <meta name="twitter:description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
+  
+  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta name="twitter:image:alt" content="ACME v2 Flow, Endpoints, and Validation - Tikra">
+  
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {"@type": "ListItem", "position": 1, "name": "Tikra", "item": "https://xpyctee.github.io/Tikra/"},
+      {"@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://xpyctee.github.io/Tikra/docs/"}
+      ,
+      {"@type": "ListItem", "position": 3, "name": "ACME v2 Flow, Endpoints, and Validation", "item": "https://xpyctee.github.io/Tikra/docs/acme/"}
+      
+    ]
+  }
+  </script>
+  
+
   </head>
   
   
@@ -111,7 +152,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              ACME flow
+              ACME v2 Flow, Endpoints, and Validation
             
           </span>
         </div>
@@ -759,6 +800,9 @@ include a <code>Replay-Nonce</code> header and an <code>X-Request-ID</code> head
 
 
 
+
+  
+  
 
 
 

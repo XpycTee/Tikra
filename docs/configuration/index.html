@@ -1,0 +1,999 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://xpyctee.github.io/Tikra/docs/configuration/">
+      
+      
+        <link rel="prev" href="../install/">
+      
+      
+        <link rel="next" href="../routeros/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Configuration - Tikra</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,300i,400,400i,700,700i%7CIBM+Plex+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"IBM Plex Sans";--md-code-font:"IBM Plex Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#configuration" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Tikra" class="md-header__button md-logo" aria-label="Tikra" data-md-component="logo">
+      
+  <img src="../assets/favicon.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Tikra
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Configuration
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <a href="/Tikra/" class="md-header__link" title="Back to Tikra">← Tikra</a>
+    
+      
+    
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/XpycTee/Tikra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    XpycTee/Tikra
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Tikra" class="md-nav__button md-logo" aria-label="Tikra" data-md-component="logo">
+      
+  <img src="../assets/favicon.svg" alt="logo">
+
+    </a>
+    Tikra
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/XpycTee/Tikra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    XpycTee/Tikra
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#direct-https-without-a-reverse-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Direct HTTPS without a reverse proxy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#external-account-binding-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        External Account Binding profiles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logging
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../routeros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RouterOS CA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ACME flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#direct-https-without-a-reverse-proxy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Direct HTTPS without a reverse proxy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#external-account-binding-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        External Account Binding profiles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Logging
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/XpycTee/Tikra/edit/main/docs/configuration.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h1>
+<p>Tikra reads configuration from environment variables and <code>.env</code> at startup.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TIKRA_BASE_URL</code></td>
+<td>Unset</td>
+<td>Required. Public scheme, host, and optional path prefix for ACME URLs and JWS URL verification</td>
+</tr>
+<tr>
+<td><code>TIKRA_LISTEN_HOST</code></td>
+<td><code>0.0.0.0,::</code></td>
+<td>Comma-separated IPv4/IPv6 addresses for <code>python -m tikra</code>. IPv6 brackets are optional. Unset or empty binds separate IPv4 and IPv6-only sockets. An explicit <code>::</code> binds IPv6 only</td>
+</tr>
+<tr>
+<td><code>TIKRA_LISTEN_PORT</code></td>
+<td><code>8000</code></td>
+<td>Uvicorn port for <code>python -m tikra</code> and the Docker container entrypoint. Docker Compose publishes the same port on the host</td>
+</tr>
+<tr>
+<td><code>TIKRA_HTTPS_ENABLED</code></td>
+<td><code>false</code></td>
+<td>Enables a direct HTTPS listener alongside the HTTP listener. Requires <code>TIKRA_BASE_URL</code> with <code>https://</code></td>
+</tr>
+<tr>
+<td><code>TIKRA_HTTPS_PORT</code></td>
+<td><code>8443</code></td>
+<td>HTTPS listener port when direct HTTPS is enabled. Must differ from <code>TIKRA_LISTEN_PORT</code></td>
+</tr>
+<tr>
+<td><code>TIKRA_HTTPS_CERT_MODE</code></td>
+<td>Unset</td>
+<td>Required when HTTPS is enabled: <code>manual</code> for supplied PEM files or <code>auto</code> to issue and renew a certificate through the RouterOS CA</td>
+</tr>
+<tr>
+<td><code>TIKRA_HTTPS_CERT_FILE</code></td>
+<td>Unset</td>
+<td>Required in <code>manual</code> mode. PEM certificate or chain that matches the key, covers the <code>TIKRA_BASE_URL</code> hostname, and is not expired</td>
+</tr>
+<tr>
+<td><code>TIKRA_HTTPS_KEY_FILE</code></td>
+<td>Unset</td>
+<td>Required in <code>manual</code> mode. Unencrypted PEM private key matching the certificate</td>
+</tr>
+<tr>
+<td><code>TIKRA_PROXY_TRUSTED_HOSTS</code></td>
+<td><code>127.0.0.1,::1</code></td>
+<td>Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources</td>
+</tr>
+<tr>
+<td><code>TIKRA_DATA_DIR</code></td>
+<td><code>/data</code></td>
+<td>Writable directory that contains <code>tikra.db</code></td>
+</tr>
+<tr>
+<td><code>TIKRA_ALLOWED_DOMAINS</code></td>
+<td>Empty</td>
+<td>Comma-separated DNS names or <code>*.</code> wildcard patterns. A <code>*.example.test</code> pattern matches exactly one subdomain label (<code>www.example.test</code>) and the wildcard identifier <code>*.example.test</code>, not the apex or deeper subdomains. When empty, Tikra allows all DNS names</td>
+</tr>
+<tr>
+<td><code>TIKRA_DNS_RESOLVERS</code></td>
+<td>Empty</td>
+<td>Comma-separated IPv4 or IPv6 DNS resolver addresses. When empty, Tikra uses the system resolvers</td>
+</tr>
+<tr>
+<td><code>TIKRA_CERTIFICATE_VALIDITY_DAYS</code></td>
+<td><code>90</code></td>
+<td>Default validity period in days for issued certificates. An EAB profile can override it. RouterOS may limit it to the signing CA's remaining validity</td>
+</tr>
+<tr>
+<td><code>TIKRA_SKIP_VALIDATION</code></td>
+<td><code>false</code></td>
+<td>Marks authorizations ready immediately and disables challenge checks</td>
+</tr>
+<tr>
+<td><code>TIKRA_EAB_ENABLED</code></td>
+<td><code>false</code></td>
+<td>Requires External Account Binding for new accounts. EAB is always required when skip-validation is true. An existing EAB YAML file takes priority over <code>TIKRA_EAB_KID</code> / <code>TIKRA_EAB_HMAC_KEY</code></td>
+</tr>
+<tr>
+<td><code>TIKRA_EAB_CONFIG_PATH</code></td>
+<td><code>/config/eab.yml</code></td>
+<td>Optional multi-profile EAB YAML path. The file is required when the path is explicitly configured. The file is reloaded when its modification time or size changes. See <a href="#external-account-binding-profiles">External Account Binding profiles</a></td>
+</tr>
+<tr>
+<td><code>TIKRA_EAB_KID</code></td>
+<td>Unset</td>
+<td>Simple single-key EAB key identifier. Required when EAB or skip-validation is active and no EAB YAML file is present. Ignored when the YAML file exists</td>
+</tr>
+<tr>
+<td><code>TIKRA_EAB_HMAC_KEY</code></td>
+<td>Unset</td>
+<td>Simple single-key EAB HMAC key, base64url-encoded. Must decode to at least 32 bytes. Required when EAB or skip-validation is active and no EAB YAML file is present. Ignored when the YAML file exists</td>
+</tr>
+<tr>
+<td><code>TIKRA_DEBUG</code></td>
+<td><code>false</code></td>
+<td>Selects the in-memory test CA instead of RouterOS</td>
+</tr>
+<tr>
+<td><code>TIKRA_CA_PROVIDER</code></td>
+<td><code>routeros</code></td>
+<td>Certificate signer. Use <code>routeros</code> for an existing RouterOS CA. <code>dummy</code> is available only in debug mode</td>
+</tr>
+<tr>
+<td><code>TIKRA_MIKROTIK_URL</code></td>
+<td>Unset</td>
+<td>Required with the RouterOS provider (the default). RouterOS host URL with an optional <code>/rest</code> path. HTTPS is recommended. Plain HTTP is accepted with a startup warning</td>
+</tr>
+<tr>
+<td><code>TIKRA_MIKROTIK_USER</code></td>
+<td>Unset</td>
+<td>Required with the RouterOS provider (the default). Dedicated RouterOS REST username</td>
+</tr>
+<tr>
+<td><code>TIKRA_MIKROTIK_PASSWORD</code></td>
+<td>Unset</td>
+<td>Required with the RouterOS provider (the default). Password for the RouterOS REST user</td>
+</tr>
+<tr>
+<td><code>TIKRA_MIKROTIK_SIGNING_CA_NAME</code></td>
+<td>Unset</td>
+<td>Required with the RouterOS provider (the default). Name of the CA already installed on RouterOS. RouterOS uses it to sign CSRs after ACME validation</td>
+</tr>
+<tr>
+<td><code>TIKRA_MIKROTIK_TLS_CA_FILE</code></td>
+<td>Unset</td>
+<td>PEM CA certificate or bundle that issued the certificate for RouterOS's HTTPS service. Tikra uses it to verify the REST connection. It is unrelated to the ACME certificate-signing CA. If unset, Tikra uses the system trust store</td>
+</tr>
+<tr>
+<td><code>TIKRA_MIKROTIK_TLS_VERIFY</code></td>
+<td><code>true</code></td>
+<td>Whether Tikra verifies the RouterOS HTTPS certificate for REST requests. Set it to <code>false</code> only on trusted private or testing networks</td>
+</tr>
+<tr>
+<td><code>TIKRA_LOG_LEVEL</code></td>
+<td><code>INFO</code></td>
+<td>Base log level for Tikra: <code>DEBUG</code>, <code>INFO</code>, <code>WARNING</code>, <code>ERROR</code>, or <code>CRITICAL</code></td>
+</tr>
+<tr>
+<td><code>TIKRA_LOG_LEVELS</code></td>
+<td>Empty</td>
+<td>Optional comma-separated per-component overrides in <code>logger=LEVEL</code> format, for example <code>tikra.auth=DEBUG,tikra.validation=DEBUG</code></td>
+</tr>
+</tbody>
+</table>
+<p>Boolean values use <code>true</code> or <code>false</code>. List values use commas and ignore surrounding whitespace.</p>
+<p><code>TIKRA_LISTEN_HOST</code> accepts a comma-separated list of IPv4 and IPv6 literals,
+for example <code>0.0.0.0</code>, <code>::</code>, <code>[::]</code>,
+<code>172.16.43.2,fd00:16:43::2</code>, or
+<code>127.0.0.1,172.16.43.2,[fd00:16:43::2]</code>. Tikra rejects hostnames, CIDR
+networks, and scoped IPv6 addresses. The plain <code>uvicorn</code> CLI with <code>--host</code> still binds
+only one address. Use <code>python -m tikra</code> for configured multi-address listeners.</p>
+<p>When Tikra is behind a reverse proxy, set <code>TIKRA_PROXY_TRUSTED_HOSTS</code> to the
+proxy's source IP address or network (for example, <code>172.20.0.0/16</code> for a
+dedicated Docker network). Tikra then uses the proxy's <code>X-Forwarded-For</code> and
+<code>X-Forwarded-Proto</code> headers, so <code>request.client.host</code> reflects the original
+client. Do not trust all addresses. Configure only networks from which your
+reverse proxy connects.</p>
+<p>In production behind a reverse proxy, set <code>TIKRA_BASE_URL</code> to the public
+<code>https://</code> URL, even if the proxy connects to Tikra over HTTP. Do not expose an
+HTTP listener for the ACME hostname. If the proxy must accept HTTP on that
+hostname, return <code>403</code> or <code>404</code> rather than redirecting to HTTPS.</p>
+<h2 id="direct-https-without-a-reverse-proxy">Direct HTTPS without a reverse proxy<a class="headerlink" href="#direct-https-without-a-reverse-proxy" title="Permanent link">&para;</a></h2>
+<p>For a single-instance setup without a reverse proxy, set
+<code>TIKRA_HTTPS_ENABLED=true</code>. Tikra then opens an HTTPS listener on
+<code>TIKRA_HTTPS_PORT</code> (default <code>8443</code>) in addition to the HTTP listener on
+<code>TIKRA_LISTEN_PORT</code>. Set <code>TIKRA_BASE_URL</code> to the public HTTPS URL, for example:</p>
+<div class="highlight"><pre><span></span><code>TIKRA_BASE_URL=https://ra.example.test:8443
+TIKRA_HTTPS_ENABLED=true
+TIKRA_HTTPS_PORT=8443
+TIKRA_HTTPS_CERT_MODE=auto
+</code></pre></div>
+<p><code>TIKRA_HTTPS_CERT_MODE</code> selects how Tikra gets the certificate:</p>
+<ul>
+<li><code>manual</code> mode reads the certificate from <code>TIKRA_HTTPS_CERT_FILE</code> and the
+  private key from <code>TIKRA_HTTPS_KEY_FILE</code>. Both PEM files must exist and be
+  readable at startup. The certificate chain must cover the <code>TIKRA_BASE_URL</code>
+  hostname. Tikra accepts DNS names, wildcards, and IP addresses. The
+  certificate must match the private key. Tikra rejects an expired certificate.</li>
+</ul>
+<p>Tikra does not support encrypted private keys. If the key requires a
+  passphrase, Tikra fails startup with an explicit error. RouterOS
+  <code>/certificate/export-certificate</code> requires a passphrase to export a private
+  key, and it writes the key as an encrypted PKCS#8 key. Decrypt it to an
+  unencrypted PEM key before you use <code>manual</code> mode.</p>
+<p>Tikra does not rewrite or reload these files. To apply a replacement
+  certificate, update the files and restart Tikra.
+- <code>auto</code> mode: Tikra issues the interface certificate through the
+  configured RouterOS CA provider. It generates an RSA 2048-bit key and a
+  CSR for the <code>TIKRA_BASE_URL</code> hostname, then signs the CSR through the
+  existing RouterOS REST provider. The files go under
+  <code>&lt;TIKRA_DATA_DIR&gt;/https/</code>: <code>interface.key</code> (mode <code>0600</code>) and <code>interface.crt</code>
+  (the certificate chain). This mode requires <code>TIKRA_CA_PROVIDER=routeros</code> and
+  a DNS hostname in <code>TIKRA_BASE_URL</code>, not an IP address.</p>
+<p>In <code>auto</code> mode, Tikra reuses an existing certificate while more than one
+third of its lifetime remains. When one third or less remains, Tikra tries to
+renew the certificate. Tikra adapts the renewal check interval to the
+certificate lifetime. It checks long-lived certificates at most every 12 hours.
+It also checks shorter-lived certificates proportionally more often.</p>
+<p>When renewal succeeds, Tikra updates the certificate file atomically and
+reloads the TLS context without a server restart. If renewal fails while the
+existing certificate is still valid, Tikra keeps serving it and tries again
+later. If no valid certificate exists and issuance fails, Tikra stops startup
+with an error.</p>
+<p>RouterOS certificate conflict handling still applies. Tikra revokes a previous
+Tikra certificate with the same common name before it re-issues. If a
+certificate not created by Tikra conflicts, issuance fails with an actionable
+error.</p>
+<p>The HTTP listener remains available alongside HTTPS. You decide whether to
+publish only the HTTPS port or block the HTTP port at the firewall. Tikra does
+not redirect HTTP requests to HTTPS.</p>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p>When <code>TIKRA_SKIP_VALIDATION=true</code>, Tikra automatically requires EAB and keeps domain allowlisting active. Use skip-validation mode only for trusted testing.</p>
+</div>
+<p>Keep <code>.env</code> out of source control. Git ignores it and <code>config/eab.yml</code>, and the files may contain EAB secrets.</p>
+<h2 id="external-account-binding-profiles">External Account Binding profiles<a class="headerlink" href="#external-account-binding-profiles" title="Permanent link">&para;</a></h2>
+<p>EAB has three modes:</p>
+<ol>
+<li><strong>Disabled (default):</strong> <code>TIKRA_EAB_ENABLED=false</code>. Registration does not
+   require EAB. Orders use <code>TIKRA_CERTIFICATE_VALIDITY_DAYS</code> and
+   <code>TIKRA_ALLOWED_DOMAINS</code> for every account.</li>
+<li><strong>Simple single-key EAB:</strong> <code>TIKRA_EAB_ENABLED=true</code>, no EAB YAML file
+   exists, and <code>TIKRA_EAB_KID</code> and <code>TIKRA_EAB_HMAC_KEY</code> are both set. Accounts
+   must present a valid EAB binding for that key, and Tikra stores the <code>kid</code> on
+   the account.</li>
+<li><strong>Multi-profile EAB:</strong> <code>TIKRA_EAB_ENABLED=true</code> and an EAB YAML file exists
+   at <code>TIKRA_EAB_CONFIG_PATH</code> (default <code>/config/eab.yml</code>). The YAML file takes
+   priority over <code>TIKRA_EAB_KID</code> and <code>TIKRA_EAB_HMAC_KEY</code>; ignored env keys log
+   a warning. An explicitly configured path that does not exist is a startup
+   error.</li>
+</ol>
+<p><code>TIKRA_SKIP_VALIDATION=true</code> always requires EAB and uses the same YAML and
+env-key selection rules. Without EAB credentials or a YAML file, startup fails.</p>
+<p>Copy <code>config/eab.example.yml</code> to <code>config/eab.yml</code>, replace every <code>hmac_key</code>
+with a base64url-encoded secret, and mount it into the container:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">tikra</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./config:/config:ro</span>
+</code></pre></div>
+<p>Each profile has:</p>
+<ul>
+<li><code>kid</code> (required): non-empty, unique, case-sensitive key identifier.</li>
+<li><code>hmac_key</code> (required): base64url-encoded HMAC key that must decode to at least
+  32 bytes. Never commit real keys.</li>
+<li><code>days_valid</code> (optional): positive certificate lifetime in days. When omitted,
+  Tikra uses <code>TIKRA_CERTIFICATE_VALIDITY_DAYS</code>.</li>
+<li><code>allowed_domains</code> (optional): list of DNS names or <code>*.</code> wildcard patterns.
+  A non-empty list replaces <code>TIKRA_ALLOWED_DOMAINS</code> for accounts bound to that
+  profile. Omit it or set <code>[]</code> to inherit <code>TIKRA_ALLOWED_DOMAINS</code>.</li>
+</ul>
+<p>The YAML file is validated strictly at startup: unknown keys, duplicate keys,
+duplicate <code>kid</code> values, an empty <code>profiles</code> list, invalid base64url keys, and
+invalid domain patterns are errors. The file is watched for modification-time
+or size changes on <code>newAccount</code>, <code>newOrder</code>, and <code>finalize</code> requests without a
+restart. A valid change replaces the active profiles. An invalid reload keeps
+the last valid profiles and logs an error. Deleting the file removes all
+profiles until it is recreated.</p>
+<p>Account and order behavior:</p>
+<ul>
+<li><code>newAccount</code> requires a valid EAB binding for one active profile when
+  creating an account. Tikra stores the profile <code>kid</code> on the account. Existing
+  accounts are returned idempotently without checking EAB again; legacy
+  accounts without a stored <code>kid</code> must present a valid EAB binding once to bind
+  one. An account whose profile was removed is rejected with <code>unauthorized</code>.</li>
+<li><code>newOrder</code> and <code>finalize</code> require the account's stored <code>kid</code> to exist in the
+  active profiles. Removed or missing profiles are rejected with <code>unauthorized</code>.
+  <code>newOrder</code> enforces the profile's effective domain allowlist, and certificate
+  signing uses the profile's <code>days_valid</code>.</li>
+</ul>
+<h2 id="logging">Logging<a class="headerlink" href="#logging" title="Permanent link">&para;</a></h2>
+<p>Tikra writes logs to standard error. The container and service manager collect
+and rotate them. Tikra does not create log files. Each line has a UTC timestamp,
+level, logger name, request ID, and <code>key=value</code> fields.</p>
+<p>Every HTTP response has an <code>X-Request-ID</code> header. Use that ID to follow one
+request from the access log through JWS authentication, challenge validation,
+business state changes, and CA signing. Tikra generates the ID itself and
+ignores client-supplied values.</p>
+<p>Use <code>TIKRA_LOG_LEVEL</code> for the default verbosity and <code>TIKRA_LOG_LEVELS</code> to enable
+details for selected components without enabling DEBUG everywhere. Logging
+configuration is separate from <code>TIKRA_DEBUG</code>, so diagnostic logging does not
+select the test CA or weaken validation.</p>
+<table>
+<thead>
+<tr>
+<th>Logger</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tikra.http</code></td>
+<td>Access log, ACME error type, and per-request <code>X-Request-ID</code> correlation</td>
+</tr>
+<tr>
+<td><code>tikra.auth</code></td>
+<td>JWS envelope, protected header, URL, nonce, account lookup, signature, and EAB checks</td>
+</tr>
+<tr>
+<td><code>tikra.validation</code></td>
+<td>Domain allowlist decision, HTTP-01 and DNS-01 checks, outcome, and duration</td>
+</tr>
+<tr>
+<td><code>tikra.acme</code></td>
+<td>Account, order, authorization, challenge, certificate issuance, download, and revocation events</td>
+</tr>
+<tr>
+<td><code>tikra.ca</code></td>
+<td>CA signing and RouterOS REST call results and durations</td>
+</tr>
+<tr>
+<td><code>tikra.app</code></td>
+<td>Startup, shutdown, and warnings for unsafe configuration</td>
+</tr>
+</tbody>
+</table>
+<p>Typical levels:</p>
+<ul>
+<li><code>ERROR</code> records server-side failures such as CA signing, revocation, or
+  unexpected request failures. Expected ACME client errors use <code>INFO</code>.</li>
+<li><code>WARNING</code> records configuration that needs operator attention, such as plain
+  HTTP in production or enabled skip-validation mode.</li>
+<li><code>INFO</code> records every completed request, final authentication and validation
+  results, and business state changes.</li>
+<li><code>DEBUG</code> records the ordered checks inside authentication, domain validation,
+  CA calls, and client IP addresses.</li>
+</ul>
+<p>For example, to keep routine logs concise while tracing authentication, domain
+validation, and CA operations in detail:</p>
+<div class="highlight"><pre><span></span><code>TIKRA_LOG_LEVEL=INFO
+TIKRA_LOG_LEVELS=tikra.auth=DEBUG,tikra.validation=DEBUG,tikra.ca=DEBUG
+</code></pre></div>
+<p>Tikra does not log raw JWS envelopes or signatures, Replay-Nonce values,
+private or public JWK material, EAB secrets, challenge tokens, or expected DNS
+TXT values. It also does not log CSR or certificate contents, account contacts,
+RouterOS credentials, or raw RouterOS response bodies. Logs include domains,
+resource IDs, account IDs, outcomes, and timings.</p>
+<p>Client IP addresses appear only at <code>DEBUG</code>. Do not enable request-body logging
+in a reverse proxy unless you review the credential and personal-data exposure
+first.</p>
+<p>If you start Uvicorn directly, pass <code>--no-access-log</code> yourself; the Docker
+entrypoint already does this.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Open-source ACME Registration Authority. MIT License.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "content.action.edit", "content.code.copy", "search.suggest", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

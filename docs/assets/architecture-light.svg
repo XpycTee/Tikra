@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 300" width="920" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">Tikra architecture</title>
+  <desc id="desc">An ACME client such as RouterOS, certbot, acme.sh, or lego sends ACME v2 requests to Tikra. Tikra validates HTTP-01 or DNS-01 challenges and signs the CSR through the RouterOS CA over the REST API.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .card { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; }
+      .accent { fill: #e0f2fe; stroke: #0284c7; }
+      .title { font: 600 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #0f172a; }
+      .body { font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #334155; }
+      .label { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #475569; }
+      .line { stroke: #64748b; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect x="24" y="96" width="200" height="108" rx="12" class="card"/>
+  <text x="124" y="128" text-anchor="middle" class="title">ACME client</text>
+  <text x="124" y="152" text-anchor="middle" class="body">RouterOS</text>
+  <text x="124" y="171" text-anchor="middle" class="body">certbot · acme.sh · lego</text>
+  <text x="124" y="190" text-anchor="middle" class="body">HTTP-01 / DNS-01</text>
+
+  <rect x="320" y="80" width="270" height="140" rx="12" class="card accent"/>
+  <text x="455" y="114" text-anchor="middle" class="title">Tikra RA</text>
+  <text x="455" y="140" text-anchor="middle" class="body">ACME v2 endpoints · JWS / EAB</text>
+  <text x="455" y="160" text-anchor="middle" class="body">Challenge validation</text>
+  <text x="455" y="180" text-anchor="middle" class="body">SQLite state · HTTPS listener</text>
+
+  <rect x="686" y="96" width="210" height="108" rx="12" class="card"/>
+  <text x="791" y="128" text-anchor="middle" class="title">RouterOS CA</text>
+  <text x="791" y="152" text-anchor="middle" class="body">REST API</text>
+  <text x="791" y="171" text-anchor="middle" class="body">Private signing CA</text>
+  <text x="791" y="190" text-anchor="middle" class="body">Issues certificates</text>
+
+  <line x1="224" y1="126" x2="320" y2="126" class="line"/>
+  <text x="272" y="114" text-anchor="middle" class="label">ACME v2</text>
+  <line x1="320" y1="174" x2="224" y2="174" class="line"/>
+  <text x="272" y="194" text-anchor="middle" class="label">certificate chain</text>
+
+  <line x1="590" y1="130" x2="686" y2="130" class="line"/>
+  <text x="638" y="118" text-anchor="middle" class="label">CSR / REST</text>
+  <line x1="686" y1="174" x2="590" y2="174" class="line"/>
+  <text x="638" y="194" text-anchor="middle" class="label">issued cert</text>
+</svg>

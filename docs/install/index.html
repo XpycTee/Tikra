@@ -1,0 +1,1015 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://xpyctee.github.io/Tikra/docs/install/">
+      
+      
+        <link rel="prev" href="..">
+      
+      
+        <link rel="next" href="../configuration/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Installation - Tikra</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,300i,400,400i,700,700i%7CIBM+Plex+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"IBM Plex Sans";--md-code-font:"IBM Plex Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#installation" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Tikra" class="md-header__button md-logo" aria-label="Tikra" data-md-component="logo">
+      
+  <img src="../assets/favicon.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Tikra
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Installation
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    <a href="/Tikra/" class="md-header__link" title="Back to Tikra">← Tikra</a>
+    
+      
+    
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/XpycTee/Tikra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    XpycTee/Tikra
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Tikra" class="md-nav__button md-logo" aria-label="Tikra" data-md-component="logo">
+      
+  <img src="../assets/favicon.svg" alt="logo">
+
+    </a>
+    Tikra
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/XpycTee/Tikra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    XpycTee/Tikra
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#docker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Docker">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#with-docker-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        With docker run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker Compose
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mikrotik-container" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MikroTik container
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="MikroTik container">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#network-and-dns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network and DNS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#routeros-rest-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RouterOS REST user
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#environment-and-persistent-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment and persistent data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pull-and-start-the-container" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pull and start the container
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verify-the-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verify the setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#data-and-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data and updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../routeros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RouterOS CA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ACME flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#docker" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Docker">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#with-docker-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        With docker run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docker Compose
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mikrotik-container" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MikroTik container
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="MikroTik container">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#network-and-dns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Network and DNS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#routeros-rest-user" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RouterOS REST user
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#environment-and-persistent-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment and persistent data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pull-and-start-the-container" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pull and start the container
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#verify-the-setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verify the setup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#data-and-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data and updates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/XpycTee/Tikra/edit/main/docs/install.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h1>
+<h2 id="docker">Docker<a class="headerlink" href="#docker" title="Permanent link">&para;</a></h2>
+<p>Replace the example domains, RouterOS URL, credentials, and CA name before
+starting the container.</p>
+<h3 id="with-docker-run">With docker run<a class="headerlink" href="#with-docker-run" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>run<span class="w"> </span>-d<span class="w"> </span>--name<span class="w"> </span>tikra<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">TIKRA_BASE_URL</span><span class="o">=</span>http://acme.service.lan:8000<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">TIKRA_ALLOWED_DOMAINS</span><span class="o">=</span>*.service.lan,*.home.lan,test.local<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">TIKRA_MIKROTIK_URL</span><span class="o">=</span>http://192.168.88.1<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">TIKRA_MIKROTIK_USER</span><span class="o">=</span>acme-bot<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">TIKRA_MIKROTIK_PASSWORD</span><span class="o">=</span>SUPER_SECRET<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-e<span class="w"> </span><span class="nv">TIKRA_MIKROTIK_SIGNING_CA_NAME</span><span class="o">=</span>acme-signing-ca<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-p<span class="w"> </span><span class="m">8000</span>:8000<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-v<span class="w"> </span>./data:/data<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>ghcr.io/xpyctee/tikra:latest
+</code></pre></div>
+<h3 id="docker-compose">Docker Compose<a class="headerlink" href="#docker-compose" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">tikra</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/xpyctee/tikra:latest</span>
+<span class="w">    </span><span class="nt">container_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tikra</span>
+<span class="w">    </span><span class="nt">environment</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TIKRA_BASE_URL=http://acme.service.lan:8000</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TIKRA_MIKROTIK_URL=http://192.168.88.1</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TIKRA_MIKROTIK_USER=acme-bot</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca</span>
+<span class="w">    </span><span class="nt">ports</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">"8000:8000"</span>
+<span class="w">    </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tikra-data:/data</span>
+<span class="w">    </span><span class="nt">restart</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">unless-stopped</span>
+
+<span class="nt">volumes</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">tikra-data</span><span class="p">:</span>
+</code></pre></div>
+<p>The repository's <code>docker-compose.yml</code> reads application settings from <code>.env</code>.
+Create the file from the example and configure the public base URL and RouterOS
+CA credentials. For local testing, you can enable debug mode instead:</p>
+<div class="highlight"><pre><span></span><code>cp<span class="w"> </span>example.env<span class="w"> </span>.env
+</code></pre></div>
+<p>Build and start Tikra:</p>
+<div class="highlight"><pre><span></span><code>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
+docker<span class="w"> </span>compose<span class="w"> </span>logs<span class="w"> </span>-f<span class="w"> </span>tikra
+</code></pre></div>
+<p>The container listens on <code>0.0.0.0:8000</code> and <code>[::]:8000</code> by default. These are
+separate IPv4 and IPv6-only sockets, so the container accepts both families
+without depending on the system's dual-stack setting. Set <code>TIKRA_LISTEN_HOST</code> and
+<code>TIKRA_LISTEN_PORT</code> in <code>.env</code> to change the listener. Compose also publishes
+the configured HTTP port and the HTTPS port (<code>TIKRA_HTTPS_PORT</code>, default
+<code>8443</code>) on the host. With direct HTTPS in <code>auto</code> mode, Tikra stores the
+interface certificate and key it generates in the persistent <code>tikra-data</code>
+volume under <code>/data/https/</code>. Compose sets <code>TIKRA_DATA_DIR=/data</code> and stores the
+SQLite database in that volume.</p>
+<p>Stopping the service with <code>docker compose down</code> keeps the
+database. Remove the volume only when you intend to delete that data. The image
+runs as a non-root user and does not include <code>.env</code> or other local data.</p>
+<p>The container entrypoint validates the same application settings that Tikra
+uses. It then checks that it can create and write to the data directory before
+starting Uvicorn. Invalid configuration or an unwritable data directory stops
+startup with an error.</p>
+<h2 id="mikrotik-container">MikroTik container<a class="headerlink" href="#mikrotik-container" title="Permanent link">&para;</a></h2>
+<p>Tikra can run as a RouterOS container on RouterOS 7.23 or later. The example
+below mirrors the Docker configuration. It uses the <code>ghcr.io</code> image, stores
+Tikra data on <code>disk1</code>, listens on port <code>8000</code>, and reaches the RouterOS REST API
+over the local network. It is tested on CHR arm64 with RouterOS 7.24.8.</p>
+<p>Prerequisites:</p>
+<ul>
+<li>the <code>container</code> package is installed and container mode is enabled in
+  device-mode. RouterOS requires physical confirmation.</li>
+<li>an external disk is attached as <code>disk1</code>. Do not use the built-in storage.</li>
+<li>the RouterOS signing CA <code>acme-signing-ca</code> exists, and the RouterOS REST user
+  and group are prepared as described in
+  <a href="../routeros/#preparing-routeros">Preparing RouterOS</a>.</li>
+<li>the DNS name in <code>TIKRA_BASE_URL</code> resolves to the Tikra container.</li>
+</ul>
+<h3 id="network-and-dns">Network and DNS<a class="headerlink" href="#network-and-dns" title="Permanent link">&para;</a></h3>
+<p>Create a veth, bridge, and NAT for the container network:</p>
+<div class="highlight"><pre><span></span><code>/interface/veth/add name=veth-tikra address=172.20.0.2/24 gateway=172.20.0.1
+/interface/bridge/add name=docker-br
+/ip/address/add address=172.20.0.1/24 interface=docker-br
+/interface/bridge/port/add bridge=docker-br interface=veth-tikra
+/ip/firewall/nat/add chain=srcnat action=masquerade src-address=172.20.0.0/24
+</code></pre></div>
+<p>Point the ACME hostname directly at the container address. RouterOS's built-in
+ACME client requires a hostname in <code>directory-url</code>. It does not accept an IP
+literal:</p>
+<div class="highlight"><pre><span></span><code>/ip/dns/static/add name=acme.service.lan address=172.20.0.2
+</code></pre></div>
+<p>Allow LAN access to the container and container access to the router as your
+firewall requires. If you want RouterOS to treat <code>docker-br</code> as a LAN interface:</p>
+<div class="highlight"><pre><span></span><code>/interface/list/member/add list=LAN interface=docker-br
+</code></pre></div>
+<p>If <code>acme.service.lan</code> must resolve to the router address instead, add a
+destination NAT rule for port <code>8000</code>. Make sure RouterOS clients can reach the
+container directly or through NAT:</p>
+<div class="highlight"><pre><span></span><code>/ip/firewall/nat/add chain=dstnat action=dst-nat dst-address=192.168.88.1 \
+    dst-port=8000 protocol=tcp to-addresses=172.20.0.2 to-ports=8000
+</code></pre></div>
+<h3 id="routeros-rest-user">RouterOS REST user<a class="headerlink" href="#routeros-rest-user" title="Permanent link">&para;</a></h3>
+<p>Create the CA provider user restricted to the container address. Tikra's
+RouterOS CA group needs the policies described in
+<a href="../routeros/#preparing-routeros">Preparing RouterOS</a>:</p>
+<div class="highlight"><pre><span></span><code>/user/group/add name=tikra policy=rest-api,api,read,write,sensitive,ftp,policy,test
+/user/add name=acme-bot group=tikra address=172.20.0.2 password="SUPER_SECRET"
+</code></pre></div>
+<p>Make sure the RouterOS web service is enabled and reachable from
+<code>172.20.0.2</code>. Plain HTTP (<code>TIKRA_MIKROTIK_URL=http://192.168.88.1</code>) works, but
+it sends REST credentials unencrypted. For HTTPS, enable <code>www-ssl</code> with a valid
+certificate, set <code>TIKRA_MIKROTIK_URL=https://...</code>, and mount the issuing CA
+certificate into the container.</p>
+<h3 id="environment-and-persistent-data">Environment and persistent data<a class="headerlink" href="#environment-and-persistent-data" title="Permanent link">&para;</a></h3>
+<p>Create the environment list and the persistent <code>/data</code> mount:</p>
+<div class="highlight"><pre><span></span><code>/container/envs/add list=tikra-env key=TIKRA_BASE_URL value="http://acme.service.lan:8000"
+/container/envs/add list=tikra-env key=TIKRA_DATA_DIR value="/data"
+/container/envs/add list=tikra-env key=TIKRA_ALLOWED_DOMAINS value="*.service.lan,*.home.lan,test.local"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_URL value="http://192.168.88.1"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_USER value="acme-bot"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_PASSWORD value="SUPER_SECRET"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_SIGNING_CA_NAME value="acme-signing-ca"
+/container/mounts/add list=tikra-data src=disk1/tikra/data dst=/data
+</code></pre></div>
+<p>Adjust the values to match your deployment. Quote values that contain <code>*</code>,
+<code>!</code>, or other shell-like characters. <code>TIKRA_DATA_DIR=/data</code> is also the image
+default, but setting it explicitly documents the mount.</p>
+<h3 id="pull-and-start-the-container">Pull and start the container<a class="headerlink" href="#pull-and-start-the-container" title="Permanent link">&para;</a></h3>
+<p>Set the extraction directory on the external disk and add the container:</p>
+<div class="highlight"><pre><span></span><code>/container/config/set tmpdir=disk1/tmp
+/container/add name=tikra \
+    remote-image=ghcr.io/xpyctee/tikra:latest \
+    interface=veth-tikra \
+    root-dir=disk1/images/tikra \
+    envlists=tikra-env \
+    mountlists=tikra-data \
+    logging=yes \
+    start-on-boot=yes \
+    restart-policy=always
+</code></pre></div>
+<p>If your RouterOS version does not accept the full registry name in
+<code>remote-image</code>, set <code>registry-url=https://ghcr.io</code> in <code>/container/config</code> and
+use <code>remote-image=xpyctee/tikra:latest</code>.</p>
+<p>Wait for the image download and extraction to finish (<code>status=stopped</code>), then
+start the container:</p>
+<div class="highlight"><pre><span></span><code>/container/print
+/container/start tikra
+/container/print detail where name=tikra
+/log/print follow where topics~"container"
+</code></pre></div>
+<p>The first start takes about 30-45 seconds. The container shows the <code>R</code> and <code>H</code>
+flags when its healthcheck passes.</p>
+<p>Leave <code>TIKRA_LISTEN_HOST</code> at its default <code>0.0.0.0,::</code>. The image healthcheck
+probes <code>http://localhost:8000/livez</code>. If you bind only <code>0.0.0.0</code>, RouterOS may
+mark the container unhealthy because <code>localhost</code> resolves to <code>::1</code>. In that
+case, override the check:</p>
+<div class="highlight"><pre><span></span><code>/container/set tikra healthcheck-cmd="wget -q --tries=1 --spider http://127.0.0.1:8000/livez" \
+    healthcheck-interval=00:00:30 healthcheck-start-period=00:01:00
+</code></pre></div>
+<h3 id="verify-the-setup">Verify the setup<a class="headerlink" href="#verify-the-setup" title="Permanent link">&para;</a></h3>
+<p>Check liveness, RouterOS readiness, and the ACME directory:</p>
+<div class="highlight"><pre><span></span><code>/tool/fetch url="http://172.20.0.2:8000/livez" output=user as-value
+/tool/fetch url="http://172.20.0.2:8000/readyz" output=user as-value
+/tool/fetch url="http://acme.service.lan:8000/directory" output=user as-value
+</code></pre></div>
+<p><code>/readyz</code> must return <code>{"status":"pass","checks":{"mikrotik":{"status":"pass"}}}</code>.
+You can then configure the RouterOS ACME client:</p>
+<div class="highlight"><pre><span></span><code>/certificate/add-acme name=tikra-test \
+    directory-url="http://acme.service.lan:8000/directory" \
+    domain-names=test.service.lan
+</code></pre></div>
+<h3 id="data-and-updates">Data and updates<a class="headerlink" href="#data-and-updates" title="Permanent link">&para;</a></h3>
+<p>Tikra stores its SQLite database in <code>disk1/tikra/data/tikra.db</code> through the
+<code>/data</code> mount. Stop the container before copying the files for a consistent
+backup. To update the image:</p>
+<div class="highlight"><pre><span></span><code>/container/stop tikra
+/container/update tikra
+/container/start tikra
+</code></pre></div>
+<p>Removing the container with <code>/container/remove tikra</code> keeps the mounted data
+directory on <code>disk1</code>. Remove that directory only when you intend to delete the
+database.</p>
+<p>For HTTPS to RouterOS REST with a private CA, copy the CA file to RouterOS
+storage, add a read-only mount, and set <code>TIKRA_MIKROTIK_TLS_CA_FILE</code>:</p>
+<div class="highlight"><pre><span></span><code>/container/mounts/add list=tikra-certs src=disk1/tikra/certs dst=/certs mode=ro
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_TLS_CA_FILE value="/certs/https-ca.crt"
+</code></pre></div>
+<p>Then include <code>tikra-certs</code> in <code>mountlists</code> (<code>mountlists=tikra-data,tikra-certs</code>)
+and change <code>TIKRA_MIKROTIK_URL</code> to <code>https://...</code>. Do not use
+<code>TIKRA_MIKROTIK_TLS_VERIFY=false</code> outside a trusted test network.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Open-source ACME Registration Authority. MIT License.
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "content.action.edit", "content.code.copy", "search.suggest", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -37,7 +37,6 @@ nav:
   - RouterOS CA: routeros.md
   - ACME flow: acme.md
   - FAQ: faq.md
-  - Development: development.md
 
 extra_css:
   - stylesheets/extra.css

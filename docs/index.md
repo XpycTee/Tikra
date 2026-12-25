@@ -53,4 +53,3 @@ client then downloads the issued certificate chain from Tikra.
 - [RouterOS CA provider](routeros.md) — preparing RouterOS and the REST user
 - [ACME flow](acme.md) — endpoints, health checks, and validation modes
 - [FAQ](faq.md) — common questions and project stability
-- [Development](development.md) — tests, project layout, and contributing

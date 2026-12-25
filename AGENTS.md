@@ -26,7 +26,7 @@ The application signs certificates through `RouterOSCAProvider` by default, usin
 - `tikra/services/`: challenge validation and CA provider implementations.
 - `tests/`: pytest suite; test modules correspond to source areas.
 - `example.env`: copyable development configuration.
-- `docs/`: Markdown documentation sources published with MkDocs Material to GitHub Pages. `README.md` is the short repository entry point.
+- `docs/`: Markdown documentation sources published with MkDocs Material to GitHub Pages. `README.md` is the repository entry point for overview, development, contributing, support, and license.
 
 ## Setup
 

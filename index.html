@@ -29,8 +29,8 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Tikra",
-    "description": "Lightweight ACME v2 Registration Authority that signs certificates through a MikroTik RouterOS certificate authority. Works with certbot, acme.sh and Caddy.",
-    "featureList": ["ACME v2 registration authority", "MikroTik RouterOS certificate authority", "Works with certbot, acme.sh and Caddy", "Self-hosted"],
+    "description": "Lightweight ACME v2 Registration Authority that signs certificates through a MikroTik RouterOS certificate authority over REST. Works with certbot, acme.sh and Caddy.",
+    "featureList": ["ACME v2 registration authority", "MikroTik RouterOS REST API integration", "MikroTik RouterOS certificate authority", "Works with certbot, acme.sh and Caddy", "Self-hosted"],
     "url": "https://xpyctee.github.io/Tikra/",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Docker, Linux, MikroTik RouterOS",
@@ -88,7 +88,7 @@
             <pre><span class="term-prompt"><span class="prompt-user">tikra@docker</span> <span class="prompt-path">~</span> <span class="prompt-sign">%</span> </span><span class="tok-cmd">docker</span> <span class="tok-sub">run</span> <span class="tok-flag">-d</span> <span class="tok-flag">--name</span> <span class="tok-string">tikra</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_BASE_URL</span><span class="tok-punct">=</span><span class="tok-string">http://acme.service.lan:8000</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_ALLOWED_DOMAINS</span><span class="tok-punct">=</span><span class="tok-string">*.service.lan,*.home.lan,test.local</span> <span class="tok-punct">\</span>
-  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_URL</span><span class="tok-punct">=</span><span class="tok-string">http://192.168.88.1</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_URL</span><span class="tok-punct">=</span><span class="tok-string">http://192.168.88.1/rest</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_USER</span><span class="tok-punct">=</span><span class="tok-string">acme-bot</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_PASSWORD</span><span class="tok-punct">=</span><span class="tok-string">SUPER_SECRET</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span><span class="tok-punct">=</span><span class="tok-string">acme-signing-ca</span> <span class="tok-punct">\</span>
@@ -104,7 +104,7 @@
     <span class="tok-key">environment</span><span class="tok-punct">:</span>
       <span class="tok-punct">-</span> <span class="tok-string">TIKRA_BASE_URL=http://acme.service.lan:8000</span>
       <span class="tok-punct">-</span> <span class="tok-string">TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local</span>
-      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_URL=http://192.168.88.1</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_URL=http://192.168.88.1/rest</span>
       <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_USER=acme-bot</span>
       <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET</span>
       <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca</span>
@@ -120,7 +120,7 @@
           <div class="tab-panel" id="panel-mikrotik" role="tabpanel" aria-labelledby="tab-mikrotik">
             <pre><span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_BASE_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://acme.service.lan:8000</span><span class="tok-punct">"</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_ALLOWED_DOMAINS</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">*.service.lan,*.home.lan,test.local</span><span class="tok-punct">"</span>
-<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://192.168.88.1</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://192.168.88.1/rest</span><span class="tok-punct">"</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_USER</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">acme-bot</span><span class="tok-punct">"</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_PASSWORD</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">SUPER_SECRET</span><span class="tok-punct">"</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">acme-signing-ca</span><span class="tok-punct">"</span>
@@ -159,11 +159,11 @@
             </li>
             <li class="step">
               <h3>RouterOS issues the certificate</h3>
-              <p>The RouterOS integration handles the certificate authority side.</p>
+              <p>Tikra sends the signing request to RouterOS over REST and the configured CA signs it.</p>
             </li>
           </ol>
         </div>
-        <figure class="diagram" aria-label="Architecture: ACME client talks to Tikra, and Tikra connects to the MikroTik RouterOS certificate authority">
+        <figure class="diagram" aria-label="Architecture: ACME client talks to Tikra over ACME, and Tikra connects to the MikroTik RouterOS certificate authority over REST">
           <div class="diagram__node">
             <strong>ACME client</strong>
             <span>External client</span>
@@ -178,7 +178,7 @@
           </div>
           <div class="diagram__down">
             <span class="diagram__arrow" aria-hidden="true">↕</span>
-            <span>Certificate authority integration</span>
+            <span>RouterOS REST API</span>
           </div>
           <div class="diagram__node">
             <strong>MikroTik RouterOS</strong>
@@ -194,7 +194,7 @@
           <ol class="flow__rows">
             <li class="flow__row"><span class="flow__num" aria-hidden="true">01</span><span class="flow__who">ACME client</span><span class="flow__arrow" aria-hidden="true">→</span><span class="flow__act">newOrder</span></li>
             <li class="flow__row"><span class="flow__num" aria-hidden="true">02</span><span class="flow__who">Tikra</span><span class="flow__arrow" aria-hidden="true">→</span><span class="flow__act">validate request</span></li>
-            <li class="flow__row"><span class="flow__num" aria-hidden="true">03</span><span class="flow__who">RouterOS CA</span><span class="flow__arrow" aria-hidden="true">→</span><span class="flow__act">sign certificate</span></li>
+            <li class="flow__row"><span class="flow__num" aria-hidden="true">03</span><span class="flow__who">RouterOS REST API</span><span class="flow__arrow" aria-hidden="true">→</span><span class="flow__act">sign certificate</span></li>
             <li class="flow__row"><span class="flow__num" aria-hidden="true">04</span><span class="flow__who">Tikra</span><span class="flow__arrow" aria-hidden="true">→</span><span class="flow__act">ACME response</span></li>
           </ol>
           <figcaption class="flow__caption">A clear boundary between ACME and your certificate infrastructure.</figcaption>
@@ -214,8 +214,8 @@
             <p>An ACME-facing registration authority for compatible clients.</p>
           </article>
           <article class="feature">
-            <h3>RouterOS integration</h3>
-            <p>Uses RouterOS certificate authority capabilities in the issuance flow.</p>
+            <h3>RouterOS REST integration</h3>
+            <p>Signs certificates through the RouterOS REST API and your CA.</p>
           </article>
           <article class="feature">
             <h3>ACME ecosystem</h3>

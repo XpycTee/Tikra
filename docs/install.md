@@ -1,3 +1,8 @@
+---
+title: Install Tikra with Docker or RouterOS Container
+description: Install Tikra with Docker, Docker Compose, or as a MikroTik RouterOS container. Set environment variables and connect it to your RouterOS CA step by step.
+---
+
 # Installation
 
 ## Docker

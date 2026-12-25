@@ -1,3 +1,8 @@
+---
+title: Documentation for the Tikra ACME Server
+description: Documentation for Tikra, a self-hosted ACME v2 server that signs certificates through a MikroTik RouterOS CA. Install, configure, and run it in your lab.
+---
+
 # Tikra
 
 Tikra is a lightweight, self-hosted ACME v2 Registration Authority (RA) built

@@ -1,3 +1,8 @@
+---
+title: RouterOS CA Setup for the ACME Server
+description: "Prepare RouterOS for Tikra: create the signing CA, configure a restricted REST user, and connect Tikra to the RouterOS REST API with this setup guide."
+---
+
 # RouterOS CA provider
 
 Tikra signs through an existing RouterOS CA by default. Set the RouterOS URL,

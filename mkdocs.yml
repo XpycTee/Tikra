@@ -1,10 +1,14 @@
 site_name: Tikra
 site_url: https://xpyctee.github.io/Tikra/docs/
+site_description: Documentation for Tikra, a self-hosted ACME v2 server that signs certificates through a MikroTik RouterOS certificate authority.
+site_author: XpycTee
 repo_url: https://github.com/XpycTee/Tikra
 repo_name: XpycTee/Tikra
 edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: site
+extra:
+  og_image: https://xpyctee.github.io/Tikra/assets/og-image.png
 exclude_docs: |
   overrides/
 

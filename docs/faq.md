@@ -1,3 +1,8 @@
+---
+title: "FAQ: Trust, Wildcards, and RouterOS Support"
+description: Answers about Tikra trust, wildcard certificates, RouterOS support, External Account Binding, and project stability for self-hosted ACME deployments.
+---
+
 # FAQ
 
 ## Is Tikra a replacement for Let's Encrypt?

@@ -1,3 +1,8 @@
+---
+title: "Tikra Configuration: Environment Variables and EAB"
+description: Configure Tikra environment variables, direct HTTPS, External Account Binding profiles, domain allowlists, and structured logging for production deployments.
+---
+
 # Configuration
 
 Tikra reads configuration from environment variables and `.env` at startup.

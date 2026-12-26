@@ -297,8 +297,18 @@ body {
 
 .site-foot .footer-line {
   margin: 0;
-  max-width: 46ch;
+  max-width: 62ch;
   color: var(--color-muted);
+}
+
+.site-foot .footer-line a {
+  color: var(--color-ink-2);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.site-foot .footer-line a:hover {
+  color: var(--color-ink);
 }
 
 .site-foot .footer-links {

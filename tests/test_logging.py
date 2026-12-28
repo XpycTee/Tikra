@@ -296,6 +296,34 @@ async def test_dns_validation_logs_failure_without_exposing_txt_values(
 
 
 @pytest.mark.asyncio
+async def test_tls_alpn_validation_logs_failure_without_exposing_secrets(
+    captured_records: list[logging.LogRecord],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "tls-token-that-must-stay-private"
+    thumbprint = "tls-thumbprint-that-must-stay-private"
+
+    async def failing_open_connection(
+        *args: object,
+        **kwargs: object,
+    ) -> tuple[object, object]:
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(checker.asyncio, "open_connection", failing_open_connection)
+
+    with pytest.raises(AcmeError):
+        await checker.verify_tls_alpn_01("www.example.test", token, thumbprint)
+
+    lines = _formatted(captured_records)
+    joined = "\n".join(lines)
+    assert "event=validation.tlsalp01.start " in joined
+    assert "event=validation.tlsalp01.result " in joined
+    assert "reason=connection" in joined
+    assert token not in joined
+    assert thumbprint not in joined
+
+
+@pytest.mark.asyncio
 async def test_unhandled_request_error_is_logged_with_request_id(
     captured_records: list[logging.LogRecord],
 ) -> None:

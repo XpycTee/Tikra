@@ -1,6 +1,6 @@
 ---
 title: ACME v2 Flow, Endpoints, and Validation
-description: "Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01 and dns-01 validation, health checks, and certificate issuance for standard clients."
+description: "Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01, tls-alpn-01 and dns-01 validation, health checks, and certificate issuance for standard clients."
 ---
 
 # ACME flow
@@ -12,7 +12,7 @@ Tikra implements this flow:
 3. `POST /new-acct` creates or retrieves an account.
 4. `POST /key-change` rolls over the account key.
 5. `POST /new-order` creates a pending order and authorization challenges.
-6. `POST /challenge/{public_id}` performs `http-01` or `dns-01` validation.
+6. `POST /challenge/{public_id}` performs `http-01`, `tls-alpn-01`, or `dns-01` validation.
 7. `POST /order/{public_id}/finalize` validates the CSR and requests certificate issuance.
 8. `POST /cert/{public_id}` downloads the PEM certificate chain.
 9. `POST /revoke-cert` revokes a certificate issued by Tikra.
@@ -120,7 +120,7 @@ include a `Replay-Nonce` header and an `X-Request-ID` header.
 
 ### Standard validation
 
-With `TIKRA_SKIP_VALIDATION=false`, each non-wildcard authorization contains `http-01` and `dns-01` challenges. Wildcard authorizations contain only `dns-01`.
+With `TIKRA_SKIP_VALIDATION=false`, each non-wildcard authorization contains `http-01`, `tls-alpn-01`, and `dns-01` challenges. Wildcard authorizations contain only `dns-01`.
 
 The HTTP validator requires:
 
@@ -129,6 +129,8 @@ http://<domain>/.well-known/acme-challenge/<token>
 ```
 
 to return the exact account key authorization.
+
+The TLS-ALPN-01 validator connects to `<domain>:443` with SNI set to the domain and the ALPN protocol `acme-tls/1`. The server certificate must contain a single `dNSName` subjectAltName equal to the domain and a critical `acmeIdentifier` extension (`1.3.6.1.5.5.7.1.31`) holding the DER-encoded OCTET STRING of the SHA-256 account key authorization digest, as defined in RFC 8737. The certificate chain and its validity period are not used for this challenge. Tikra itself must be able to reach port 443 on the domain. The ACME client or TLS terminator must explicitly support `tls-alpn-01` and serve the challenge certificate for this SNI and ALPN value.
 
 The DNS validator computes the RFC 8555 key authorization digest and checks a TXT record at:
 

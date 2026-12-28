@@ -16,7 +16,7 @@ finalization, certificate download, and account key rollover.
 
 ## What you get
 
-- A self-hosted ACME v2 server with `http-01` and `dns-01` validation
+- A self-hosted ACME v2 server with `http-01`, `tls-alpn-01`, and `dns-01` validation
 - Certificates signed by your existing MikroTik RouterOS CA
 - Docker, Docker Compose, and native RouterOS container deployments
 - External Account Binding, domain allowlisting, direct HTTPS, and structured logging

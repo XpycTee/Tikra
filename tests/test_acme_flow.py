@@ -1219,6 +1219,131 @@ async def test_wildcard_order_offers_only_dns_challenge(
 
 
 @pytest.mark.asyncio
+async def test_tls_alpn_challenge_is_verified_once_and_makes_order_ready(
+    acme_client: tuple[AsyncClient, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    authorization = await _post_as_account(
+        client,
+        app,
+        order_response.json()["authorizations"][0].removeprefix(
+            "https://ra.example.test"
+        ),
+        key,
+        account_url,
+    )
+    challenges = authorization.json()["challenges"]
+    assert [c["type"] for c in challenges] == ["http-01", "tls-alpn-01", "dns-01"]
+    tls_challenge = next(c for c in challenges if c["type"] == "tls-alpn-01")
+    calls = 0
+
+    async def verify_tls_alpn(domain: str, token: str, thumbprint: str) -> None:
+        nonlocal calls
+        calls += 1
+        assert domain == "www.example.test"
+        assert token
+        assert thumbprint == key.thumbprint()
+
+    monkeypatch.setattr("tikra.api.routes.verify_tls_alpn_01", verify_tls_alpn)
+    challenge_path = tls_challenge["url"].removeprefix("https://ra.example.test")
+    for _ in range(2):
+        challenge = await _post_as_account(
+            client,
+            app,
+            challenge_path,
+            key,
+            account_url,
+            {},
+        )
+        assert challenge.status_code == 200, challenge.text
+        assert challenge.json()["status"] == "valid"
+
+    order_id = order_response.headers["Location"].rsplit("/", maxsplit=1)[-1]
+    status = await _post_as_account(
+        client,
+        app,
+        f"/order/{order_id}",
+        key,
+        account_url,
+    )
+    assert calls == 1
+    assert status.json()["status"] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_failed_tls_alpn_challenge_invalidates_authorization_and_order(
+    acme_client: tuple[AsyncClient, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+
+    async def challenge_fails(domain: str, token: str, thumbprint: str) -> None:
+        raise AcmeError("tls", "TLS handshake failed")
+
+    monkeypatch.setattr("tikra.api.routes.verify_tls_alpn_01", challenge_fails)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        key,
+        account_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    order_path = order_response.headers["Location"].removeprefix(
+        "https://ra.example.test"
+    )
+    authorization_path = order_response.json()["authorizations"][0].removeprefix(
+        "https://ra.example.test"
+    )
+    authorization_response = await _post_as_account(
+        client,
+        app,
+        authorization_path,
+        key,
+        account_url,
+    )
+    tls_challenge = next(
+        challenge
+        for challenge in authorization_response.json()["challenges"]
+        if challenge["type"] == "tls-alpn-01"
+    )
+    challenge_path = tls_challenge["url"].removeprefix("https://ra.example.test")
+
+    challenge_response = await _post_as_account(
+        client,
+        app,
+        challenge_path,
+        key,
+        account_url,
+        {},
+    )
+    order_status_response = await _post_as_account(
+        client,
+        app,
+        order_path,
+        key,
+        account_url,
+    )
+
+    assert challenge_response.status_code == 400
+    assert challenge_response.json()["type"] == "urn:ietf:params:acme:error:tls"
+    assert order_status_response.json()["status"] == "invalid"
+
+
+@pytest.mark.asyncio
 async def test_dns_challenge_is_verified_once_and_makes_order_ready(
     acme_client: tuple[AsyncClient, FastAPI],
     monkeypatch: pytest.MonkeyPatch,

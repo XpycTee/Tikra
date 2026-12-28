@@ -22,7 +22,12 @@ from tikra.api.dependencies import (
     verify_new_account_jws,
     verify_revocation_jws,
 )
-from tikra.services.checker import is_domain_allowed, verify_dns01, verify_http01
+from tikra.services.checker import (
+    is_domain_allowed,
+    verify_dns01,
+    verify_http01,
+    verify_tls_alpn_01,
+)
 from tikra.core.exceptions import AcmeError
 from tikra.core.config import Settings
 from tikra.core.eab import EabProfile, EabProfileStore
@@ -567,6 +572,7 @@ async def post_order(
             token = secrets.token_urlsafe(32)
             if not is_wildcard:
                 authz.challenges.append(Challenge(type="http-01", token=token, status="pending"))
+                authz.challenges.append(Challenge(type="tls-alpn-01", token=token, status="pending"))
             authz.challenges.append(Challenge(type="dns-01", token=token, status="pending"))
 
         order.authorizations.append(authz)
@@ -654,7 +660,7 @@ async def post_challenge(
     jws_req: VerifiedJwsRequest = Depends(verify_account_jws),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Starting domain ownership verification (http-01 or dns-01)."""
+    """Starting domain ownership verification (http-01, tls-alpn-01 or dns-01)."""
     settings: Settings = request.app.state.settings
     challenge = await session.scalar(
         select(Challenge)
@@ -693,6 +699,8 @@ async def post_challenge(
         try:
             if challenge.type == "http-01":
                 await verify_http01(authz.identifier_value, challenge.token, thumbprint)
+            elif challenge.type == "tls-alpn-01":
+                await verify_tls_alpn_01(authz.identifier_value, challenge.token, thumbprint)
             elif challenge.type == "dns-01":
                 await verify_dns01(
                     authz.identifier_value,

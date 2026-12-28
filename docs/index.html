@@ -599,7 +599,7 @@ flow for account registration, orders, authorizations, challenge validation, CSR
 finalization, certificate download, and account key rollover.</p>
 <h2 id="what-you-get">What you get<a class="headerlink" href="#what-you-get" title="Permanent link">&para;</a></h2>
 <ul>
-<li>A self-hosted ACME v2 server with <code>http-01</code> and <code>dns-01</code> validation</li>
+<li>A self-hosted ACME v2 server with <code>http-01</code>, <code>tls-alpn-01</code>, and <code>dns-01</code> validation</li>
 <li>Certificates signed by your existing MikroTik RouterOS CA</li>
 <li>Docker, Docker Compose, and native RouterOS container deployments</li>
 <li>External Account Binding, domain allowlisting, direct HTTPS, and structured logging</li>
@@ -619,16 +619,17 @@ client trusts the issuing RouterOS CA where it validates the certificate chain.<
 <li><strong>lego</strong> — <code>lego --server http://acme.service.lan:8000/directory ... run</code>.</li>
 </ul>
 <p>The ACME protocol does not replace PKI trust: certificates issued by Tikra are
-only trusted by systems that trust your RouterOS signing CA. <code>http-01</code> also
-requires the client's HTTP server to be reachable by Tikra.</p>
+only trusted by systems that trust your RouterOS signing CA. <code>http-01</code> and
+<code>tls-alpn-01</code> also require the client's server to be reachable by Tikra on
+port 80 or port 443, respectively.</p>
 <h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h2>
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg">
-  <img src="assets/architecture-light.svg" width="760" alt="Tikra architecture: an ACME client sends ACME v2 requests to Tikra, which validates HTTP-01 or DNS-01 challenges and signs certificates through the RouterOS CA">
+  <img src="assets/architecture-light.svg" width="760" alt="Tikra architecture: an ACME client sends ACME v2 requests to Tikra, which validates challenges and signs certificates through the RouterOS CA">
 </picture></p>
 <p>An ACME client (RouterOS, certbot, acme.sh, or lego) talks to Tikra's ACME v2
-endpoints. Tikra validates the <code>http-01</code> or <code>dns-01</code> challenge and forwards the
+endpoints. Tikra validates the <code>http-01</code>, <code>tls-alpn-01</code>, or <code>dns-01</code> challenge and forwards the
 validated CSR to RouterOS over REST for signing with the configured CA. The
 client then downloads the issued certificate chain from Tikra.</p>
 <h2 id="next-steps">Next steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>

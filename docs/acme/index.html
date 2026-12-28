@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
+        <meta name="description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01, tls-alpn-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
       
       
         <meta name="author" content="XpycTee">
@@ -74,7 +74,7 @@
   <meta property="og:site_name" content="Tikra">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="ACME v2 Flow, Endpoints, and Validation - Tikra">
-  <meta property="og:description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
+  <meta property="og:description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01, tls-alpn-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
   <meta property="og:url" content="https://xpyctee.github.io/Tikra/docs/acme/">
   
   <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
@@ -82,7 +82,7 @@
   
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ACME v2 Flow, Endpoints, and Validation - Tikra">
-  <meta name="twitter:description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
+  <meta name="twitter:description" content="Learn how Tikra handles the ACME v2 flow: endpoints, orders, http-01, tls-alpn-01 and dns-01 validation, health checks, and certificate issuance for standard clients.">
   
   <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
   <meta name="twitter:image:alt" content="ACME v2 Flow, Endpoints, and Validation - Tikra">
@@ -614,7 +614,7 @@
 <li><code>POST /new-acct</code> creates or retrieves an account.</li>
 <li><code>POST /key-change</code> rolls over the account key.</li>
 <li><code>POST /new-order</code> creates a pending order and authorization challenges.</li>
-<li><code>POST /challenge/{public_id}</code> performs <code>http-01</code> or <code>dns-01</code> validation.</li>
+<li><code>POST /challenge/{public_id}</code> performs <code>http-01</code>, <code>tls-alpn-01</code>, or <code>dns-01</code> validation.</li>
 <li><code>POST /order/{public_id}/finalize</code> validates the CSR and requests certificate issuance.</li>
 <li><code>POST /cert/{public_id}</code> downloads the PEM certificate chain.</li>
 <li><code>POST /revoke-cert</code> revokes a certificate issued by Tikra.</li>
@@ -762,11 +762,12 @@ Both endpoints send <code>Cache-Control: no-store</code>. Like all responses, th
 include a <code>Replay-Nonce</code> header and an <code>X-Request-ID</code> header.</p>
 <h2 id="validation-modes">Validation modes<a class="headerlink" href="#validation-modes" title="Permanent link">&para;</a></h2>
 <h3 id="standard-validation">Standard validation<a class="headerlink" href="#standard-validation" title="Permanent link">&para;</a></h3>
-<p>With <code>TIKRA_SKIP_VALIDATION=false</code>, each non-wildcard authorization contains <code>http-01</code> and <code>dns-01</code> challenges. Wildcard authorizations contain only <code>dns-01</code>.</p>
+<p>With <code>TIKRA_SKIP_VALIDATION=false</code>, each non-wildcard authorization contains <code>http-01</code>, <code>tls-alpn-01</code>, and <code>dns-01</code> challenges. Wildcard authorizations contain only <code>dns-01</code>.</p>
 <p>The HTTP validator requires:</p>
 <div class="highlight"><pre><span></span><code>http://&lt;domain&gt;/.well-known/acme-challenge/&lt;token&gt;
 </code></pre></div>
 <p>to return the exact account key authorization.</p>
+<p>The TLS-ALPN-01 validator connects to <code>&lt;domain&gt;:443</code> with SNI set to the domain and the ALPN protocol <code>acme-tls/1</code>. The server certificate must contain a single <code>dNSName</code> subjectAltName equal to the domain and a critical <code>acmeIdentifier</code> extension (<code>1.3.6.1.5.5.7.1.31</code>) holding the DER-encoded OCTET STRING of the SHA-256 account key authorization digest, as defined in RFC 8737. The certificate chain and its validity period are not used for this challenge. Tikra itself must be able to reach port 443 on the domain. The ACME client or TLS terminator must explicitly support <code>tls-alpn-01</code> and serve the challenge certificate for this SNI and ALPN value.</p>
 <p>The DNS validator computes the RFC 8555 key authorization digest and checks a TXT record at:</p>
 <div class="highlight"><pre><span></span><code>_acme-challenge.&lt;domain&gt;
 </code></pre></div>

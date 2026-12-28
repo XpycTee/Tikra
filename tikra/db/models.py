@@ -117,7 +117,7 @@ class Challenge(Base):
     authorization_id: Mapped[int] = mapped_column(
         ForeignKey("authorizations.id"), nullable=False
     )
-    # Type: "http-01" | "dns-01"
+    # Type: "http-01" | "tls-alpn-01" | "dns-01"
     type: Mapped[str] = mapped_column(String(16), nullable=False)
     # Statuses: "pending" -> "processing" -> "valid" | "invalid"
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)

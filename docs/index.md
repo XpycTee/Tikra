@@ -14,7 +14,7 @@ finalization, certificate download, and account key rollover.
 
 ## What you get
 
-- A self-hosted ACME v2 server with `http-01` and `dns-01` validation
+- A self-hosted ACME v2 server with `http-01`, `tls-alpn-01`, and `dns-01` validation
 - Certificates signed by your existing MikroTik RouterOS CA
 - Docker, Docker Compose, and native RouterOS container deployments
 - External Account Binding, domain allowlisting, direct HTTPS, and structured logging
@@ -35,19 +35,20 @@ client trusts the issuing RouterOS CA where it validates the certificate chain.
 - **lego** — `lego --server http://acme.service.lan:8000/directory ... run`.
 
 The ACME protocol does not replace PKI trust: certificates issued by Tikra are
-only trusted by systems that trust your RouterOS signing CA. `http-01` also
-requires the client's HTTP server to be reachable by Tikra.
+only trusted by systems that trust your RouterOS signing CA. `http-01` and
+`tls-alpn-01` also require the client's server to be reachable by Tikra on
+port 80 or port 443, respectively.
 
 ## Architecture
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg">
-  <img src="assets/architecture-light.svg" width="760" alt="Tikra architecture: an ACME client sends ACME v2 requests to Tikra, which validates HTTP-01 or DNS-01 challenges and signs certificates through the RouterOS CA">
+  <img src="assets/architecture-light.svg" width="760" alt="Tikra architecture: an ACME client sends ACME v2 requests to Tikra, which validates challenges and signs certificates through the RouterOS CA">
 </picture>
 
 An ACME client (RouterOS, certbot, acme.sh, or lego) talks to Tikra's ACME v2
-endpoints. Tikra validates the `http-01` or `dns-01` challenge and forwards the
+endpoints. Tikra validates the `http-01`, `tls-alpn-01`, or `dns-01` challenge and forwards the
 validated CSR to RouterOS over REST for signing with the configured CA. The
 client then downloads the issued certificate chain from Tikra.
 

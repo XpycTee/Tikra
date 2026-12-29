@@ -18,6 +18,13 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_HTTPS_CERT_FILE` | Unset | Required in `manual` mode. PEM certificate or chain that matches the key, covers the `TIKRA_BASE_URL` hostname, and is not expired |
 | `TIKRA_HTTPS_KEY_FILE` | Unset | Required in `manual` mode. Unencrypted PEM private key matching the certificate |
 | `TIKRA_PROXY_TRUSTED_HOSTS` | `127.0.0.1,::1` | Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources |
+| `TIKRA_RATE_LIMIT_WINDOW_SECONDS` | `60` | Fixed rate-limit window size in seconds |
+| `TIKRA_RATE_LIMIT_IP_GLOBAL` | `120` | Maximum ACME JWS requests per IP in each window |
+| `TIKRA_RATE_LIMIT_ACCOUNT_GLOBAL` | `120` | Maximum authenticated ACME requests per account in each window |
+| `TIKRA_RATE_LIMIT_IP_MUTATING` | `10` | Per-IP limit for account/order creation, key change, and finalize requests |
+| `TIKRA_RATE_LIMIT_ACCOUNT_MUTATING` | `10` | Per-account limit for order creation, key change, and finalize requests |
+| `TIKRA_RATE_LIMIT_IP_SENSITIVE` | `30` | Per-IP limit for challenge and revocation requests |
+| `TIKRA_RATE_LIMIT_ACCOUNT_SENSITIVE` | `30` | Per-account limit for challenge and account-key revocation requests |
 | `TIKRA_DATA_DIR` | `/data` | Writable directory that contains `tikra.db` |
 | `TIKRA_ALLOWED_DOMAINS` | Empty | Comma-separated DNS names or `*.` wildcard patterns. A `*.example.test` pattern matches exactly one subdomain label (`www.example.test`) and the wildcard identifier `*.example.test`, not the apex or deeper subdomains. When empty, Tikra allows all DNS names |
 | `TIKRA_DNS_RESOLVERS` | Empty | Comma-separated IPv4 or IPv6 DNS resolver addresses. When empty, Tikra uses the system resolvers |
@@ -53,6 +60,16 @@ dedicated Docker network). Tikra then uses the proxy's `X-Forwarded-For` and
 `X-Forwarded-Proto` headers, so `request.client.host` reflects the original
 client. Do not trust all addresses. Configure only networks from which your
 reverse proxy connects.
+
+ACME JWS requests use fixed-window rate limits stored in SQLite, shared by
+workers using the same database. All JWS requests have per-IP and (after account
+authentication) per-account limits. Account/order creation, key changes, and
+finalization also have the stricter `mutating` limits; challenges and
+revocations use the `sensitive` limits. Exceeding any limit returns ACME
+`rateLimited` (HTTP 429) with `Retry-After`. Every setting must be a positive
+integer. The global limits include normal polling, so raise them if a legitimate
+ACME client workload needs more requests. IP limits use the client address
+resolved by the trusted-proxy configuration above.
 
 In production behind a reverse proxy, set `TIKRA_BASE_URL` to the public
 `https://` URL, even if the proxy connects to Tikra over HTTP. Do not expose an

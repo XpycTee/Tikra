@@ -47,6 +47,12 @@ async def acme_client(tmp_path: Path) -> tuple[AsyncClient, FastAPI]:
         data_dir=tmp_path,
         allowed_domains=("*.example.test",),
         debug=True,
+        rate_limit_ip_global=1000,
+        rate_limit_account_global=1000,
+        rate_limit_ip_mutating=1000,
+        rate_limit_account_mutating=1000,
+        rate_limit_ip_sensitive=1000,
+        rate_limit_account_sensitive=1000,
     )
     engine = create_db_engine(tmp_path / "tikra.db")
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -219,6 +225,12 @@ def _enable_profiles_eab(
         eab_config_path=config_path,
         skip_validation=skip_validation,
         debug=True,
+        rate_limit_ip_global=1000,
+        rate_limit_account_global=1000,
+        rate_limit_ip_mutating=1000,
+        rate_limit_account_mutating=1000,
+        rate_limit_ip_sensitive=1000,
+        rate_limit_account_sensitive=1000,
     )
     app.state.eab_profile_store = EabProfileStore(config_path, profiles)
     app.state.eab_profile_store_settings = app.state.settings
@@ -235,6 +247,12 @@ def _enable_eab(app: FastAPI, *, skip_validation: bool = False) -> bytes:
         eab_hmac_key=_b64url(hmac_key),
         skip_validation=skip_validation,
         debug=True,
+        rate_limit_ip_global=1000,
+        rate_limit_account_global=1000,
+        rate_limit_ip_mutating=1000,
+        rate_limit_account_mutating=1000,
+        rate_limit_ip_sensitive=1000,
+        rate_limit_account_sensitive=1000,
     )
     return hmac_key
 

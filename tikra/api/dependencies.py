@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tikra.core.exceptions import AcmeError
 from tikra.core.logging import log_event
+from tikra.core.rate_limit import enforce_rate_limit
 from tikra.core.security import b64url_decode, verify_jws_signature
 from tikra.db.models import Account
 from tikra.db.session import get_session
@@ -86,7 +87,9 @@ def _verify_jws_signature(
     return payload
 
 
-async def _parse_and_check_envelope(request: Request) -> tuple[dict[str, Any], dict[str, Any]]:
+async def _parse_and_check_envelope(
+    request: Request, session: AsyncSession
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Читает JSON-конверт JWS, проверяет Content-Type, URL и сжигает Replay-Nonce."""
     content_type = request.headers.get("content-type", "")
     if not content_type.startswith("application/jose+json"):
@@ -115,6 +118,31 @@ async def _parse_and_check_envelope(request: Request) -> tuple[dict[str, Any], d
 
     # 1. Сверяем URL внутри JWS с ожидаемым адресом роута (через base_url из настроек)
     settings = request.app.state.settings
+    path = request.url.path
+    ip = request.client.host if request.client else "unknown"
+    category: str | None = None
+    if "/challenge/" in path or path.endswith("/revoke-cert"):
+        category = "sensitive"
+    elif path.endswith(("/new-acct", "/new-order", "/key-change")) or "/finalize" in path:
+        category = "mutating"
+    if category is not None:
+        limit = (
+            settings.rate_limit_ip_sensitive
+            if category == "sensitive"
+            else settings.rate_limit_ip_mutating
+        )
+        await enforce_rate_limit(
+            session,
+            f"ip:{category}:{ip}",
+            limit,
+            settings.rate_limit_window_seconds,
+        )
+    await enforce_rate_limit(
+        session,
+        f"ip:global:{ip}",
+        settings.rate_limit_ip_global,
+        settings.rate_limit_window_seconds,
+    )
     expected_url = settings.build_url(request.url.path)
     if protected.get("url") != expected_url:
         log_event(logger, logging.DEBUG, "auth.jws.url", result="failed")
@@ -131,11 +159,13 @@ async def _parse_and_check_envelope(request: Request) -> tuple[dict[str, Any], d
     return envelope, protected
 
 
-async def verify_new_account_jws(request: Request) -> VerifiedJwsRequest:
+async def verify_new_account_jws(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> VerifiedJwsRequest:
     """Зависимость для POST /account (ожидает публичный ключ 'jwk' в заголовке)."""
     try:
-        envelope, protected = await _parse_and_check_envelope(request)
-
+        envelope, protected = await _parse_and_check_envelope(request, session)
         if "kid" in protected or "jwk" not in protected:
             log_event(
                 logger,
@@ -171,7 +201,7 @@ async def verify_account_jws(
     """Зависимость для всех остальных ACME POST-запросов (ожидает 'kid' аккаунта)."""
     account_id: int | None = None
     try:
-        envelope, protected = await _parse_and_check_envelope(request)
+        envelope, protected = await _parse_and_check_envelope(request, session)
 
         if "jwk" in protected or "kid" not in protected:
             log_event(
@@ -208,6 +238,51 @@ async def verify_account_jws(
             )
             raise AcmeError("accountDoesNotExist", "Account not found or inactive")
         account_id = account.id
+        settings = request.app.state.settings
+        ip = request.client.host if request.client else "unknown"
+        ip_category = (
+            "sensitive"
+            if "/challenge/" in request.url.path
+            or request.url.path.endswith("/revoke-cert")
+            else "mutating"
+            if request.url.path.endswith(("/new-order", "/key-change"))
+            or "/finalize" in request.url.path
+            else None
+        )
+        if ip_category is not None:
+            await enforce_rate_limit(
+                session,
+                f"ip:{ip_category}:{ip}",
+                settings.rate_limit_ip_sensitive
+                if ip_category == "sensitive"
+                else settings.rate_limit_ip_mutating,
+                settings.rate_limit_window_seconds,
+            )
+        await enforce_rate_limit(
+            session,
+            f"account:global:{account_id}",
+            settings.rate_limit_account_global,
+            settings.rate_limit_window_seconds,
+        )
+        account_category = (
+            "sensitive"
+            if "/challenge/" in request.url.path or request.url.path.endswith("/revoke-cert")
+            else "mutating"
+            if request.url.path.endswith(("/new-order", "/key-change")) or "/finalize" in request.url.path
+            else None
+        )
+        if account_category is not None:
+            account_limit = (
+                settings.rate_limit_account_sensitive
+                if account_category == "sensitive"
+                else settings.rate_limit_account_mutating
+            )
+            await enforce_rate_limit(
+                session,
+                f"account:{account_category}:{account_id}",
+                account_limit,
+                settings.rate_limit_window_seconds,
+            )
         log_event(
             logger,
             logging.DEBUG,
@@ -245,7 +320,7 @@ async def verify_revocation_jws(
     account_id: int | None = None
     mode = "revocation"
     try:
-        envelope, protected = await _parse_and_check_envelope(request)
+        envelope, protected = await _parse_and_check_envelope(request, session)
         if ("kid" in protected) == ("jwk" in protected):
             log_event(
                 logger,
@@ -297,6 +372,26 @@ async def verify_revocation_jws(
                 )
                 raise AcmeError("accountDoesNotExist", "Account not found or inactive")
             account_id = account.id
+            settings = request.app.state.settings
+            ip = request.client.host if request.client else "unknown"
+            await enforce_rate_limit(
+                session,
+                f"ip:sensitive:{ip}",
+                settings.rate_limit_ip_sensitive,
+                settings.rate_limit_window_seconds,
+            )
+            await enforce_rate_limit(
+                session,
+                f"account:global:{account_id}",
+                settings.rate_limit_account_global,
+                settings.rate_limit_window_seconds,
+            )
+            await enforce_rate_limit(
+                session,
+                f"account:sensitive:{account_id}",
+                settings.rate_limit_account_sensitive,
+                settings.rate_limit_window_seconds,
+            )
             log_event(
                 logger,
                 logging.DEBUG,

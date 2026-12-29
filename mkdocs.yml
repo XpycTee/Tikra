@@ -40,6 +40,7 @@ nav:
   - Configuration: configuration.md
   - RouterOS CA: routeros.md
   - ACME flow: acme.md
+  - Security testing: security-testing.md
   - FAQ: faq.md
 
 extra_css:

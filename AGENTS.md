@@ -25,8 +25,11 @@ The application signs certificates through `RouterOSCAProvider` by default, usin
 - `tikra/db/`: SQLAlchemy models and async SQLite session helpers.
 - `tikra/services/`: challenge validation and CA provider implementations.
 - `tests/`: pytest suite; test modules correspond to source areas.
+- `tests/security_smoke.py`: HTTP smoke checks for the isolated Docker security test stack.
+- `docker-compose.security.yml`: isolated debug-mode Compose configuration for container smoke tests.
+- `.spectral.yaml`: Spectral ruleset for linting the generated FastAPI OpenAPI document.
 - `example.env`: copyable development configuration.
-- `docs/`: Markdown documentation sources published with MkDocs Material to GitHub Pages. `README.md` is the repository entry point for overview, development, contributing, support, and license.
+- `docs/`: Markdown documentation sources published with MkDocs Material to GitHub Pages, including `docs/security-testing.md` for automated/manual security checks and the release checklist. `README.md` is the repository entry point for overview, development, contributing, support, and license.
 
 ## Setup
 
@@ -87,7 +90,9 @@ pytest configuration is in `pytest.ini`:
 - Use `tmp_path` or an async SQLite fixture for filesystem/database state; avoid writes to the real `/data/tikra.db`.
 - Preserve ACME JWS nonce, Replay-Nonce header, and RFC error-type behavior when changing endpoints.
 
-The baseline suite should pass with 76 tests. Because the suite is evolving, verify the actual output rather than relying on that count.
+The GitHub Actions workflow also runs `pip-audit`, Bandit, Gitleaks, Spectral against a generated OpenAPI document, and an isolated Docker HTTP smoke job. Verify the actual output rather than relying on a fixed test count.
+
+For focused security testing and the pre-release checklist, follow `docs/security-testing.md`. Spectral checks the FastAPI OpenAPI document only; it does not cover the full ACME contract. Test `/directory`, JWS authentication, nonce handling, and ACME state behavior separately.
 
 ## Code Style
 
@@ -128,6 +133,10 @@ The launcher prefers the `TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT` settings an
 ## Security
 
 - Never commit `.env`, EAB private/HMAC material, account keys, certificates, or database files.
+- Run active security tests only against an authorized, isolated staging/test instance. Do not use production CA credentials, customer accounts, or production secrets in CI or test artifacts.
+- Treat scanner output as a lead until confirmed manually. Redact credentials, JWS material, private keys, and personal data from logs and reports.
+- Do not run destructive scans, unrestricted fuzzing, password attacks, or DoS/load tests against production. Agree on scope, rate, window, and stop conditions before active tests against shared staging.
+- Block release on failing security regression tests or confirmed unresolved critical/high findings. Document accepted medium/low findings with an owner, rationale, and target date; follow `docs/security-testing.md` for the release checklist.
 - Keep `TIKRA_SKIP_VALIDATION=false` outside trusted testing unless EAB is intentional and credentials are configured.
 - Configure `TIKRA_ALLOWED_DOMAINS` for deployments that should restrict requested DNS names.
 - Validate EAB HMAC keys and JWS signatures rather than weakening ACME verification for local testing.
@@ -137,6 +146,7 @@ The launcher prefers the `TIKRA_LISTEN_HOST` and `TIKRA_LISTEN_PORT` settings an
 
 - Add focused tests for behavior changes, especially ACME status transitions, JWS/EAB validation, domain allowlisting, challenge checks, persistence, and X.509/CSR handling.
 - For ACME endpoint changes, check the directory metadata and public base URL behavior as well as the endpoint response.
+- For security-sensitive changes, add or update focused pytest regressions and complete the relevant manual staging checks in `docs/security-testing.md` before release.
 - Run the full pytest suite after changes to shared models, middleware, configuration, dependencies, or route serialization.
 - Update `docs/` and `example.env` when adding or changing public environment variables.
 - Preserve RouterOS as the default CA provider and keep `DummyCAProvider` restricted to debug mode. Change or expand CA-provider behavior only when the request explicitly covers it.

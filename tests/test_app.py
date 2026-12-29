@@ -1,4 +1,5 @@
 import importlib
+import logging
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -363,6 +364,7 @@ async def test_error_responses(
     )
     monkeypatch.setattr(Settings, "from_environment", classmethod(lambda cls: settings))
     app = importlib.import_module("tikra.main").create_app()
+    monkeypatch.setattr(logging.getLogger("tikra"), "handlers", [caplog.handler])
 
     @app.get("/failure/{kind}")
     async def failure(kind: str) -> None:
@@ -388,7 +390,11 @@ async def test_error_responses(
             assert app.state.nonce_manager.consume(response.headers["Replay-Nonce"])
             assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
             if status == 405:
-                assert response.headers["Allow"] == "GET"
+                allowed = {item.strip() for item in response.headers["Allow"].split(",")}
+                head = await client.head(path)
+                assert head.status_code in {200, 405}
+                expected = {"GET", "HEAD"} if head.status_code == 200 else {"GET"}
+                assert allowed == expected
             if status == 500:
                 assert response.json() == {
                     "type": "urn:ietf:params:acme:error:serverInternal",

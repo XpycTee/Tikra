@@ -1,0 +1,20 @@
+services:
+  tikra:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tikra-security-test:ci
+    environment:
+      TIKRA_BASE_URL: http://127.0.0.1:8000
+      TIKRA_DEBUG: "true"
+      TIKRA_DATA_DIR: /data
+      TIKRA_LISTEN_HOST: 0.0.0.0
+      TIKRA_LISTEN_PORT: 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - tikra-security-data:/data
+    restart: "no"
+
+volumes:
+  tikra-security-data:

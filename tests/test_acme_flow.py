@@ -723,6 +723,74 @@ async def test_order_status_is_not_visible_to_another_account(
 
 
 @pytest.mark.asyncio
+async def test_authorization_and_challenge_are_not_visible_to_another_account(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    owner_key = _new_client_key()
+    owner_url = await _create_account(client, app, owner_key)
+    order_response = await _post_as_account(
+        client,
+        app,
+        "/new-order",
+        owner_key,
+        owner_url,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    assert order_response.status_code == 201, order_response.text
+    authorization_path = order_response.json()["authorizations"][0].removeprefix(
+        "https://ra.example.test"
+    )
+    authorization_response = await _post_as_account(
+        client, app, authorization_path, owner_key, owner_url
+    )
+    assert authorization_response.status_code == 200
+    challenge_path = next(
+        challenge["url"].removeprefix("https://ra.example.test")
+        for challenge in authorization_response.json()["challenges"]
+        if challenge["type"] == "http-01"
+    )
+
+    other_key = _new_client_key()
+    other_url = await _create_account(client, app, other_key)
+    for path in (authorization_path, challenge_path):
+        response = await _post_as_account(
+            client, app, path, other_key, other_url, {}
+        )
+        assert response.status_code == 404
+        assert response.json()["type"].endswith(":malformed")
+
+
+@pytest.mark.asyncio
+async def test_jws_signature_tampering_is_rejected_without_creating_account(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    envelope = _signed_request(
+        app,
+        "/new-acct",
+        key,
+        json.dumps({"contact": []}).encode(),
+    )
+    envelope["signature"] = _b64url(b"tampered-signature")
+
+    response = await client.post(
+        "/new-acct",
+        json=envelope,
+        headers={"Content-Type": "application/jose+json"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["type"].endswith(":malformed")
+    async with app.state.session_factory() as session:
+        account = await session.scalar(
+            select(Account).where(Account.jwk_thumbprint == key.thumbprint())
+        )
+        assert account is None
+
+
+@pytest.mark.asyncio
 async def test_account_dependency_rejects_malformed_jws_envelopes(
     acme_client: tuple[AsyncClient, FastAPI],
 ) -> None:

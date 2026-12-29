@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from joserfc.jwk import import_key
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -824,6 +824,14 @@ async def finalize_order(
         identifiers=len(expected_domains),
     )
 
+    reservation = await session.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.status == "ready")
+        .values(status="processing")
+    )
+    if reservation.rowcount != 1:
+        await session.rollback()
+        raise AcmeError("orderNotReady", "Order is already being finalized")
     order.status = "processing"
     await session.commit()
 
@@ -848,7 +856,11 @@ async def finalize_order(
             validity_days=validity_days,
         )
     except RouterOSCertificateConflictError as exc:
-        order.status = "invalid"
+        await session.execute(
+            update(Order)
+            .where(Order.id == order.id, Order.status == "processing")
+            .values(status="invalid")
+        )
         await session.commit()
         log_event(
             logger,
@@ -867,7 +879,11 @@ async def finalize_order(
             f"CA certificate conflict: {exc}",
         ) from exc
     except Exception as exc:
-        order.status = "invalid"
+        await session.execute(
+            update(Order)
+            .where(Order.id == order.id, Order.status == "processing")
+            .values(status="invalid")
+        )
         await session.commit()
         log_event(
             logger,
@@ -897,8 +913,14 @@ async def finalize_order(
         signing_result.revoked_certificate_names,
         order.public_id,
     )
-    order.certificate_pem = signing_result.chain_pem
-    order.status = "valid"
+    completion = await session.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.status == "processing")
+        .values(status="valid", certificate_pem=signing_result.chain_pem)
+    )
+    if completion.rowcount != 1:
+        await session.rollback()
+        raise AcmeError("serverInternal", "Order state changed during finalization")
     await session.commit()
     await session.refresh(order)
     log_event(

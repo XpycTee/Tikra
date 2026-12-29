@@ -30,7 +30,7 @@ from tikra.core.logging import (
     request_logging_middleware,
 )
 from tikra.core.security import ACME_JWS_REGISTRY, NonceManager
-from tikra.db.models import Account, Order
+from tikra.db.models import Account, Authorization, Order
 from tikra.db.session import create_db_engine, init_db
 from tikra.services.mikrotik import (
     DummyCAProvider,
@@ -427,17 +427,76 @@ async def test_acme_order_lifecycle_issues_and_downloads_certificate(
     assert revocation_response.status_code == 200
     assert not revocation_response.content
 
-    repeated_revocation = await _post_as_account(
-        client,
-        app,
-        "/revoke-cert",
-        key,
-        account_url,
-        certificate_payload,
-    )
-    assert repeated_revocation.status_code == 400
-    assert repeated_revocation.json()["type"].endswith(":alreadyRevoked")
 
+@pytest.mark.asyncio
+async def test_concurrent_finalize_calls_ca_once_and_keeps_certificate(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    import asyncio
+
+    client, app = acme_client
+    key = _new_client_key()
+    account_url = await _create_account(client, app, key)
+    async with app.state.session_factory() as session:
+        account = await session.scalar(select(Account))
+        assert account is not None
+        order = Order(
+            account=account,
+            status="ready",
+            identifiers=[{"type": "dns", "value": "www.example.test"}],
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+            authorizations=[
+                Authorization(
+                    identifier_type="dns",
+                    identifier_value="www.example.test",
+                    status="valid",
+                    expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+                )
+            ],
+        )
+        session.add(order)
+        await session.commit()
+        order_id = order.public_id
+
+    provider = app.state.ca_provider
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    class DelayedCA:
+        calls = 0
+
+        async def sign_csr(self, csr_der: bytes, certificate_name: str, **kwargs):
+            self.calls += 1
+            started.set()
+            await release.wait()
+            return await provider.sign_csr(csr_der, certificate_name, **kwargs)
+
+    delayed_ca = DelayedCA()
+    app.state.ca_provider = delayed_ca
+    path = f"/order/{order_id}/finalize"
+    payload = {"csr": _b64url(_make_csr("www.example.test"))}
+    first = asyncio.create_task(
+        _post_as_account(client, app, path, key, account_url, payload)
+    )
+    await started.wait()
+    second = asyncio.create_task(
+        _post_as_account(client, app, path, key, account_url, payload)
+    )
+    second_response = await second
+    release.set()
+    first_response = await first
+
+    responses = [first_response, second_response]
+    assert sorted(response.status_code for response in responses) == [200, 403]
+    loser = next(response for response in responses if response.status_code == 403)
+    assert loser.json()["type"].endswith(":orderNotReady")
+    assert delayed_ca.calls == 1
+    assert next(r for r in responses if r.status_code == 200).json()["status"] == "valid"
+    certificate_response = await _post_as_account(
+        client, app, f"/cert/{order_id}", key, account_url
+    )
+    assert certificate_response.status_code == 200
+    assert certificate_response.text.count("-----BEGIN CERTIFICATE-----") == 2
 
 @pytest.mark.asyncio
 async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(

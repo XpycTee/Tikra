@@ -37,3 +37,9 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q
+
+      - name: Audit Python dependencies
+        run: python -m pip_audit -r requirements.txt
+
+      - name: Scan Python source
+        run: python -m bandit -q -r tikra

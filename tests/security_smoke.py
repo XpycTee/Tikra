@@ -1,11 +1,14 @@
 import base64
 import json
+from pathlib import Path
 import sys
 from urllib.parse import urlparse
 
 import httpx
 from joserfc import jws
 from joserfc.jwk import ECKey, generate_key
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from tikra.core.security import ACME_JWS_REGISTRY
 

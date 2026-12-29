@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
@@ -260,6 +261,20 @@ async def test_routeros_manager_issues_certificate_and_private_key(
 
 
 @pytest.mark.asyncio
+async def test_auto_https_uses_only_san_for_long_hostname(tmp_path: Path) -> None:
+    hostname = 'a' * 60 + '.example.test'
+    settings = replace(
+        _routeros_https_settings(tmp_path), base_url=urlparse(f"https://{hostname}:8443")
+    )
+    provider = RecordingProvider()
+    state = await HTTPSInterfaceCertificateManager(settings, provider).ensure_certificate()
+    assert state.info.hostname == hostname
+    csr = provider.requests[0]
+    assert not csr.subject
+    assert csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).critical
+
+
+@pytest.mark.asyncio
 async def test_routeros_manager_reuses_valid_certificate_without_signing(
     tmp_path: Path,
 ) -> None:
@@ -344,8 +359,9 @@ async def test_routeros_manager_fails_without_valid_certificate_when_signing_fai
     settings = _routeros_https_settings(tmp_path)
     manager = HTTPSInterfaceCertificateManager(settings, provider=FailingProvider())
 
-    with pytest.raises(HTTPSCertificateError, match="Cannot issue HTTPS certificate"):
+    with pytest.raises(HTTPSCertificateError, match="Cannot issue HTTPS certificate") as error:
         await manager.ensure_certificate()
+    assert "RouterOS is unreachable" not in str(error.value)
 
 
 def test_calculate_renewal_delay_adapts_to_certificate_lifetime() -> None:

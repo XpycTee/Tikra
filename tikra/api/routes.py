@@ -10,8 +10,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
-from joserfc.jwk import import_key
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -30,10 +29,13 @@ from tikra.services.checker import (
 )
 from tikra.core.exceptions import AcmeError
 from tikra.core.config import Settings
+from tikra.core.domains import normalize_dns_identifier
 from tikra.core.eab import EabProfile, EabProfileStore
 from tikra.core.logging import log_event
 from tikra.core.security import (
     b64url_decode,
+    import_public_jwk,
+    parse_jws_protected,
     verify_eab,
     verify_key_change_inner_jws,
 )
@@ -47,6 +49,48 @@ logger = logging.getLogger("tikra.acme")
 auth_logger = logging.getLogger("tikra.auth")
 
 _REVOCATION_REASONS = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10}
+
+
+def _require_post_as_get(jws_req: VerifiedJwsRequest) -> None:
+    if jws_req.payload is not None:
+        raise AcmeError("malformed", "POST-as-GET requires a zero-length payload")
+
+
+def _validate_contacts(contacts: object) -> None:
+    if not isinstance(contacts, list):
+        raise AcmeError("invalidContact", "Expected a list of contact URIs")
+    for uri in contacts:
+        if not isinstance(uri, str) or not uri.isascii():
+            raise AcmeError("invalidContact", "Expected an ASCII contact URI")
+        scheme, separator, address = uri.partition(":")
+        if not separator:
+            raise AcmeError("invalidContact", "Missing contact URI scheme")
+        if scheme.lower() != "mailto":
+            raise AcmeError("unsupportedContact", "Only mailto contacts are supported")
+        local, _, domain = address.partition("@")
+        if (
+            len(address) > 254 or len(local) > 64
+            or not re.fullmatch(r"[A-Za-z0-9!$&'*+/=^_`{|}~-]+(?:\.[A-Za-z0-9!$&'*+/=^_`{|}~-]+)*", local)
+            or "*" in domain
+        ):
+            raise AcmeError("invalidContact", "Invalid mailto address")
+        try:
+            normalize_dns_identifier(domain)
+        except ValueError:
+            raise AcmeError("invalidContact", "Invalid mailto domain") from None
+
+
+async def _reserve_order_for_finalization(session: AsyncSession, order_id: int) -> bool:
+    reservation = await session.execute(
+        update(Order)
+        .where(Order.id == order_id, Order.status == "ready")
+        .values(status="processing")
+    )
+    if reservation.rowcount != 1:
+        await session.rollback()
+        return False
+    await session.commit()
+    return True
 
 
 def _current_eab_profiles(request: Request) -> tuple[EabProfile, ...]:
@@ -79,14 +123,7 @@ def _verify_eab_with_profiles(
     profiles: tuple[EabProfile, ...],
     client_jwk_thumbprint: str,
 ) -> EabProfile:
-    if not isinstance(eab_envelope, dict) or "protected" not in eab_envelope:
-        raise AcmeError("malformed", "Invalid externalAccountBinding format")
-    try:
-        protected = json.loads(b64url_decode(str(eab_envelope["protected"])))
-    except Exception as exc:
-        raise AcmeError("malformed", "Invalid EAB protected header") from exc
-    if not isinstance(protected, dict):
-        raise AcmeError("malformed", "Invalid EAB protected header")
+    protected = parse_jws_protected(eab_envelope)
     if protected.get("alg") != "HS256":
         raise AcmeError("badSignatureAlgorithm", "EAB must use HS256")
     kid = protected.get("kid")
@@ -121,12 +158,15 @@ async def readyz(request: Request) -> JSONResponse:
     ca_provider: CAProvider = request.app.state.ca_provider
     try:
         healthy, output = await ca_provider.check_health()
-    except Exception as exc:
-        healthy, output = False, str(exc) or type(exc).__name__
+    except Exception:
+        healthy, output = False, None
 
     check: dict[str, str] = {"status": "pass" if healthy else "fail"}
     if not healthy:
-        check["output"] = output or "unavailable"
+        check["output"] = (
+            output if output and re.fullmatch(r"HTTP [45]\d\d|connection refused", output)
+            else "unavailable"
+        )
 
     return JSONResponse(
         status_code=200 if healthy else 503,
@@ -176,7 +216,13 @@ async def post_account(
     session: AsyncSession = Depends(get_session),
 ) -> JSONResponse:
     settings = request.app.state.settings
-    payload = jws_req.payload or {}
+    payload = jws_req.payload
+    if payload is None:
+        raise AcmeError("malformed", "Account registration requires a JSON object")
+    _validate_contacts(payload.get("contact", []))
+    for field in ("onlyReturnExisting", "termsOfServiceAgreed"):
+        if field in payload and not isinstance(payload[field], bool):
+            raise AcmeError("malformed", f"Expected a boolean for {field}")
     thumbprint = jws_req.public_key.thumbprint()
 
     existing = await session.scalar(
@@ -350,12 +396,7 @@ async def key_change(
     old_key_jwk = key_change_payload.get("oldKey")
     if not isinstance(old_key_jwk, dict):
         raise AcmeError("malformed", "keyChange 'oldKey' must be a JWK object")
-    try:
-        old_key = import_key(old_key_jwk)
-    except Exception as exc:
-        raise AcmeError("malformed", f"Invalid 'oldKey' JWK: {exc}") from exc
-    current_key = import_key(json.loads(account.jwk_json))
-    if old_key.thumbprint() != current_key.thumbprint():
+    if import_public_jwk(old_key_jwk).thumbprint() != account.jwk_thumbprint:
         raise AcmeError("unauthorized", "keyChange 'oldKey' does not match the account key")
 
     new_key_public = new_key.as_dict(private=False)
@@ -542,19 +583,28 @@ async def post_order(
     order = Order(
         account_id=jws_req.account.id,
         status=initial_order_status,
-        identifiers=identifiers,
+        identifiers=[],
         expires_at=expires,
     )
-    domains: list[str] = []
+    domains: set[str] = set()
 
     for ident in identifiers:
-        if ident.get("type") != "dns" or not ident.get("value"):
+        if not isinstance(ident, dict):
+            raise AcmeError("malformed", "Each identifier must be an object")
+        if ident.get("type") != "dns" or "value" not in ident:
             raise AcmeError("unsupportedIdentifier", "Only 'dns' identifiers are supported")
-
-        raw_domain: str = ident["value"].strip().lower()
+        if not isinstance(ident["value"], str):
+            raise AcmeError("malformed", "Expected a DNS identifier string")
+        try:
+            raw_domain = normalize_dns_identifier(ident["value"])
+        except ValueError:
+            raise AcmeError("rejectedIdentifier", "Invalid DNS identifier") from None
+        if raw_domain in domains:
+            continue
         if not is_domain_allowed(raw_domain, allowed_domains):
             raise AcmeError("rejectedIdentifier", f"Domain '{raw_domain}' is not in allowed list")
-        domains.append(raw_domain)
+        domains.add(raw_domain)
+        order.identifiers.append({"type": "dns", "value": raw_domain})
 
         is_wildcard = raw_domain.startswith("*.")
         base_domain = raw_domain.removeprefix("*.")
@@ -589,7 +639,7 @@ async def post_order(
         account_id=jws_req.account.id,
         status=order.status,
         identifiers=len(domains),
-        domains=",".join(domains),
+        domains=",".join(sorted(domains)),
     )
     return JSONResponse(
         status_code=201,
@@ -613,6 +663,7 @@ async def get_order(
     )
     if order is None:
         raise AcmeError("malformed", "Order not found", status_code=404)
+    _require_post_as_get(jws_req)
 
     log_event(
         logger,
@@ -642,6 +693,7 @@ async def get_authorization(
     )
     if authz is None:
         raise AcmeError("malformed", "Authorization not found", status_code=404)
+    _require_post_as_get(jws_req)
 
     log_event(
         logger,
@@ -679,10 +731,15 @@ async def post_challenge(
     if challenge is None:
         raise AcmeError("malformed", "Challenge not found", status_code=404)
 
+    if jws_req.payload is None or challenge.status == "valid":
+        return serialize_challenge(challenge, settings)
+    if jws_req.payload:
+        raise AcmeError("malformed", "Challenge acknowledgement must be an empty object")
     authz = challenge.authorization
     order = authz.order
+    if challenge.status != "pending" or authz.status != "pending" or order.status != "pending":
+        raise AcmeError("orderNotReady", "Authorization is no longer pending")
     thumbprint = jws_req.account.jwk_thumbprint
-
     log_event(
         logger,
         logging.INFO,
@@ -694,75 +751,71 @@ async def post_challenge(
         type=challenge.type,
         domain=authz.identifier_value,
     )
-
-    if challenge.status != "valid":
-        try:
-            if challenge.type == "http-01":
-                await verify_http01(authz.identifier_value, challenge.token, thumbprint)
-            elif challenge.type == "tls-alpn-01":
-                await verify_tls_alpn_01(authz.identifier_value, challenge.token, thumbprint)
-            elif challenge.type == "dns-01":
-                await verify_dns01(
-                    authz.identifier_value,
-                    challenge.token,
-                    thumbprint,
-                    resolvers=settings.dns_resolvers,
-                )
-        except AcmeError as exc:
-            challenge.status = "invalid"
-            authz.status = "invalid"
-            order.status = "invalid"
-            await session.commit()
-            log_event(
-                logger,
-                logging.INFO,
-                "acme.challenge.result",
-                challenge_id=challenge.id,
-                authorization_id=authz.id,
-                order_id=order.id,
-                account_id=jws_req.account.id,
-                type=challenge.type,
-                domain=authz.identifier_value,
-                result="invalid",
-                error_type=exc.error_type,
+    failure = None
+    try:
+        if challenge.type == "http-01":
+            await verify_http01(authz.identifier_value, challenge.token, thumbprint)
+        elif challenge.type == "tls-alpn-01":
+            await verify_tls_alpn_01(authz.identifier_value, challenge.token, thumbprint)
+        elif challenge.type == "dns-01":
+            await verify_dns01(
+                authz.identifier_value, challenge.token, thumbprint,
+                resolvers=settings.dns_resolvers,
             )
-            raise
+        else:
+            raise AcmeError("malformed", "Unknown challenge type")
+    except AcmeError as exc:
+        failure = exc
 
-        now = datetime.now(timezone.utc)
-        challenge.status = "valid"
-        challenge.validated_at = now
-        authz.status = "valid"
-
-        # If all domains in the order are confirmed — move the order to ready
-        if all(a.status == "valid" for a in order.authorizations):
-            order.status = "ready"
-
-        await session.commit()
-        log_event(
-            logger,
-            logging.INFO,
-            "acme.challenge.result",
-            challenge_id=challenge.id,
-            authorization_id=authz.id,
-            order_id=order.id,
-            account_id=jws_req.account.id,
-            type=challenge.type,
-            domain=authz.identifier_value,
-            result="valid",
-            authorization_status=authz.status,
-            order_status=order.status,
+    # A concurrent validation can finish while the network check is in flight.
+    result = "invalid" if failure else "valid"
+    transition = await session.execute(
+        update(Authorization)
+        .where(
+            Authorization.id == authz.id,
+            Authorization.status == "pending",
+            Authorization.order.has(Order.status == "pending"),
         )
+        .values(status=result)
+        .execution_options(synchronize_session=False)
+    )
+    if transition.rowcount != 1:
+        await session.refresh(challenge)
+        if challenge.status == "valid":
+            return serialize_challenge(challenge, settings)
+        raise AcmeError("orderNotReady", "Authorization is no longer pending")
+    challenge.status = result
+    if failure:
+        order.status = "invalid"
     else:
-        log_event(
-            logger,
-            logging.DEBUG,
-            "acme.challenge.result",
-            challenge_id=challenge.id,
-            authorization_id=authz.id,
-            order_id=order.id,
-            result="already_valid",
+        challenge.validated_at = datetime.now(timezone.utc)
+        # Read all authorizations under the same SQLite write transaction.
+        await session.execute(
+            update(Order)
+            .where(
+                Order.id == order.id,
+                Order.status == "pending",
+                ~Order.authorizations.any(Authorization.status != "valid"),
+            )
+            .values(status="ready")
+            .execution_options(synchronize_session=False)
         )
-
+    await session.commit()
+    log_event(
+        logger,
+        logging.INFO,
+        "acme.challenge.result",
+        challenge_id=challenge.id,
+        authorization_id=authz.id,
+        order_id=order.id,
+        account_id=jws_req.account.id,
+        type=challenge.type,
+        domain=authz.identifier_value,
+        result=result,
+        error_type=failure.error_type if failure else None,
+    )
+    if failure:
+        raise failure
     return serialize_challenge(challenge, settings)
 
 
@@ -824,8 +877,9 @@ async def finalize_order(
         identifiers=len(expected_domains),
     )
 
+    if not await _reserve_order_for_finalization(session, order.id):
+        raise AcmeError("orderNotReady", "Order is already being finalized")
     order.status = "processing"
-    await session.commit()
 
     ca_started_at = time.perf_counter()
     try:
@@ -848,7 +902,11 @@ async def finalize_order(
             validity_days=validity_days,
         )
     except RouterOSCertificateConflictError as exc:
-        order.status = "invalid"
+        await session.execute(
+            update(Order)
+            .where(Order.id == order.id, Order.status == "processing")
+            .values(status="invalid")
+        )
         await session.commit()
         log_event(
             logger,
@@ -864,10 +922,14 @@ async def finalize_order(
         )
         raise AcmeError(
             "rejectedIdentifier",
-            f"CA certificate conflict: {exc}",
+            "The CA reported a conflicting certificate for the requested identifier",
         ) from exc
     except Exception as exc:
-        order.status = "invalid"
+        await session.execute(
+            update(Order)
+            .where(Order.id == order.id, Order.status == "processing")
+            .values(status="invalid")
+        )
         await session.commit()
         log_event(
             logger,
@@ -879,7 +941,7 @@ async def finalize_order(
             error_type=type(exc).__name__,
             duration_ms=round((time.perf_counter() - ca_started_at) * 1000, 1),
         )
-        raise AcmeError("serverInternal", f"CA signing failed: {exc}") from exc
+        raise AcmeError("serverInternal", "CA signing failed") from exc
     ca_duration_ms = round((time.perf_counter() - ca_started_at) * 1000, 1)
     log_event(
         logger,
@@ -897,8 +959,14 @@ async def finalize_order(
         signing_result.revoked_certificate_names,
         order.public_id,
     )
-    order.certificate_pem = signing_result.chain_pem
-    order.status = "valid"
+    completion = await session.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.status == "processing")
+        .values(status="valid", certificate_pem=signing_result.chain_pem)
+    )
+    if completion.rowcount != 1:
+        await session.rollback()
+        raise AcmeError("serverInternal", "Order state changed during finalization")
     await session.commit()
     await session.refresh(order)
     log_event(
@@ -932,6 +1000,7 @@ async def download_certificate(
     )
     if order is None or order.status != "valid" or not order.certificate_pem:
         raise AcmeError("malformed", "Certificate is not available", status_code=404)
+    _require_post_as_get(jws_req)
 
     log_event(
         logger,
@@ -997,7 +1066,7 @@ async def revoke_certificate(
         except (UnicodeEncodeError, ValueError) as exc:
             raise AcmeError(
                 "serverInternal",
-                f"Stored certificate for order {candidate.id} is invalid",
+                "Stored certificate is invalid",
             ) from exc
         if issued_certificate.public_bytes(serialization.Encoding.DER) == certificate_der:
             order = candidate
@@ -1037,8 +1106,20 @@ async def revoke_certificate(
                 "The JWS key does not match the certificate public key",
             )
 
-    if order.revoked_at is not None:
-        raise AcmeError("alreadyRevoked", "Certificate has already been revoked")
+    # Commit the reservation before network I/O so other SQLite writers can proceed.
+    reservation = await session.execute(
+        update(Order)
+        .where(
+            Order.id == order.id,
+            Order.revoked_at.is_(None),
+            Order.revocation_started_at.is_(None),
+        )
+        .values(revocation_started_at=datetime.now(timezone.utc))
+    )
+    if reservation.rowcount != 1:
+        await session.rollback()
+        raise AcmeError("alreadyRevoked", "Certificate revoked or revocation in progress")
+    await session.commit()
 
     certificate_name_prefix = (
         f"tikra-{order.public_id[:_CERTIFICATE_PUBLIC_ID_PREFIX_LENGTH]}-"
@@ -1056,6 +1137,8 @@ async def revoke_certificate(
     try:
         await ca_provider.revoke_certificate(certificate_name_prefix)
     except Exception as exc:
+        order.revocation_started_at = None
+        await session.commit()
         log_event(
             logger,
             logging.ERROR,
@@ -1066,7 +1149,7 @@ async def revoke_certificate(
             error_type=type(exc).__name__,
             duration_ms=round((time.perf_counter() - ca_started_at) * 1000, 1),
         )
-        raise AcmeError("serverInternal", f"CA revocation failed: {exc}") from exc
+        raise AcmeError("serverInternal", "CA revocation failed") from exc
     log_event(
         logger,
         logging.DEBUG,
@@ -1079,6 +1162,7 @@ async def revoke_certificate(
     )
 
     order.revoked_at = datetime.now(timezone.utc)
+    order.revocation_started_at = None
     await session.commit()
     log_event(
         logger,

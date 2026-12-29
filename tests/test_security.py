@@ -3,14 +3,16 @@ import json
 
 import pytest
 from joserfc import jws
-from joserfc.jwk import OctKey, generate_key
+from joserfc.jwk import Key, OctKey, generate_key
 
 from tikra.core.exceptions import AcmeError
 from tikra.core.security import (
     ACME_JWS_REGISTRY,
+    EAB_JWS_REGISTRY,
     NonceManager,
     verify_eab,
     verify_jws_signature,
+    verify_key_change_inner_jws,
 )
 
 
@@ -20,15 +22,14 @@ def _b64url(data: bytes) -> str:
 
 def _signed_jws(
     payload: bytes,
-    key: OctKey,
-    protected: dict[str, str],
+    key: Key,
+    protected: dict[str, object],
 ) -> dict[str, str]:
     return jws.serialize_json(
         {"protected": protected},
         payload,
         key,
-        algorithms=["HS256"],
-        registry=ACME_JWS_REGISTRY,
+        registry=EAB_JWS_REGISTRY if isinstance(key, OctKey) else ACME_JWS_REGISTRY,
     )
 
 
@@ -69,11 +70,11 @@ def test_expired_nonces_are_removed_when_capacity_is_reached(
 
 
 def test_verify_jws_signature_returns_json_payload() -> None:
-    key = OctKey.import_key(b"test-hmac-key-that-is-at-least-32-bytes")
+    key = generate_key("EC", "P-256", private=True)
     envelope = _signed_jws(
         b'{"contact":["mailto:admin@example.test"]}',
         key,
-        {"alg": "HS256", "url": "https://ra.example.test/account"},
+        {"alg": "ES256", "url": "https://ra.example.test/account"},
     )
 
     assert verify_jws_signature(envelope, key) == {
@@ -82,22 +83,22 @@ def test_verify_jws_signature_returns_json_payload() -> None:
 
 
 def test_verify_jws_signature_accepts_empty_post_as_get_payload() -> None:
-    key = OctKey.import_key(b"test-hmac-key-that-is-at-least-32-bytes")
+    key = generate_key("EC", "P-256", private=True)
     envelope = _signed_jws(
         b"",
         key,
-        {"alg": "HS256", "url": "https://ra.example.test/order/1"},
+        {"alg": "ES256", "url": "https://ra.example.test/order/1"},
     )
 
     assert verify_jws_signature(envelope, key) is None
 
 
 def test_verify_jws_signature_rejects_tampered_signature() -> None:
-    key = OctKey.import_key(b"test-hmac-key-that-is-at-least-32-bytes")
+    key = generate_key("EC", "P-256", private=True)
     envelope = _signed_jws(
         b'{"status":"valid"}',
         key,
-        {"alg": "HS256", "url": "https://ra.example.test/order/1"},
+        {"alg": "ES256", "url": "https://ra.example.test/order/1"},
     )
     envelope["signature"] = _b64url(b"invalid-signature")
 
@@ -108,11 +109,11 @@ def test_verify_jws_signature_rejects_tampered_signature() -> None:
 
 
 def test_verify_jws_signature_rejects_non_json_payload() -> None:
-    key = OctKey.import_key(b"test-hmac-key-that-is-at-least-32-bytes")
+    key = generate_key("EC", "P-256", private=True)
     envelope = _signed_jws(
         b"not-json",
         key,
-        {"alg": "HS256", "url": "https://ra.example.test/order/1"},
+        {"alg": "ES256", "url": "https://ra.example.test/order/1"},
     )
 
     with pytest.raises(AcmeError) as exc_info:
@@ -331,3 +332,76 @@ def test_verify_eab_rejects_invalid_embedded_jwk() -> None:
         )
 
     assert exc_info.value.error_type == "malformed"
+
+
+@pytest.mark.parametrize(
+    "payload", [b"null", b"[]", b'""', b"false", b"0", b'{"a":1,"a":2}', b'{"x":NaN}']
+)
+def test_only_json_objects_are_accepted_as_nonempty_payloads(payload: bytes) -> None:
+    key = generate_key("EC", "P-256", private=True)
+    envelope = _signed_jws(payload, key, {"alg": "ES256", "url": "https://ra.test"})
+    with pytest.raises(AcmeError) as error:
+        verify_jws_signature(envelope, key)
+    assert error.value.error_type == "malformed"
+
+
+def test_hs256_is_reserved_for_eab() -> None:
+    key = OctKey.import_key(b"a" * 32)
+    envelope = _signed_jws(b"{}", key, {"alg": "HS256", "url": "https://ra.test"})
+    with pytest.raises(AcmeError) as error:
+        verify_jws_signature(envelope, key)
+    assert error.value.error_type == "badSignatureAlgorithm"
+
+
+@pytest.mark.parametrize("field", ["oldKey", "jwk"])
+@pytest.mark.parametrize("private", [True, False])
+def test_key_change_requires_public_asymmetric_keys(field: str, private: bool) -> None:
+    url = "https://ra.test/key-change"
+    key = generate_key("EC", "P-256", private=True)
+    invalid = key.as_dict(private=True) if private else {"kty": "oct", "k": "secret"}
+    public = key.as_dict(private=False)
+    envelope = _signed_jws(
+        json.dumps({"oldKey": invalid if field == "oldKey" else public}).encode(),
+        key,
+        {"alg": "ES256", "url": url, "jwk": invalid if field == "jwk" else public},
+    )
+    with pytest.raises(AcmeError) as error:
+        verify_key_change_inner_jws(envelope, expected_url=url)
+    assert error.value.error_type == "badPublicKey"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"header": {}}, {"signatures": []}, {"extra": 1}, {"signature": []},
+        {"payload": None}, {"protected": 42}, {"protected": _b64url(b"[]")},
+        {"signature": "x=="}, {"protected": _b64url(b'{"alg":{}}')},
+    ],
+)
+def test_eab_and_acme_require_flattened_jws(change: dict[str, object]) -> None:
+    url = "https://ra.test/new-acct"
+    secret = b"a" * 32
+    key = OctKey.import_key(secret)
+    envelope = _signed_jws(b"{}", key, {"alg": "HS256", "url": url, "kid": "test"})
+    envelope.update(change)
+    with pytest.raises(AcmeError) as error:
+        verify_eab(envelope, "test", _b64url(secret), url, "unused")
+    assert error.value.error_type == "malformed"
+    with pytest.raises(AcmeError) as error:
+        verify_jws_signature(envelope, key)
+    assert error.value.error_type == "malformed"
+
+
+@pytest.mark.parametrize("extra", [{"nonce": "n"}, {"jwk": {}}, {}])
+def test_eab_rejects_forbidden_headers_and_private_keys(extra: dict[str, object]) -> None:
+    url = "https://ra.test/new-acct"
+    secret = b"a" * 32
+    key = generate_key("EC", "P-256", private=True)
+    envelope = _signed_jws(
+        json.dumps(key.as_dict(private=not extra)).encode(),
+        OctKey.import_key(secret),
+        {"alg": "HS256", "kid": "test", "url": url, **extra},
+    )
+    with pytest.raises(AcmeError) as error:
+        verify_eab(envelope, "test", _b64url(secret), url, key.thumbprint())
+    assert error.value.error_type == "malformed"

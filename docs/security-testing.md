@@ -38,9 +38,8 @@ The `Tests` workflow runs these checks:
 | Container smoke job | Builds the Docker image, starts an isolated debug instance, and checks health, directory, nonce headers, and invalid-nonce rejection over HTTP. | It is a smoke test, not a full DAST scan or production configuration test. |
 
 The ACME directory is served at `/directory`; it is distinct from FastAPI's
-`/openapi.json`. Review both when endpoint behavior or published documentation
-changes. OpenAPI output is generated during CI and should not be treated as the
-complete ACME specification.
+`/openapi.json`. HTTP documentation routes are disabled by default. Generate
+the schema with `app.openapi()` in CI and check the public directory separately.
 
 ## Manual staging checks
 
@@ -66,6 +65,8 @@ date, tester, result, and sanitized evidence for each check.
 - [ ] Check `GET` and `HEAD /new-nonce`; verify expected status and a fresh
   `Replay-Nonce` header.
 - [ ] Check representative responses for `Cache-Control: no-store`.
+- [ ] Check problem JSON, fresh nonces and security headers on 404, 405 and
+  malformed requests. Verify that Docker reports healthy on the configured port.
 - [ ] Check `/livez` and `/readyz`; confirm they do not disclose secrets,
   credentials, stack traces, or unnecessary internal details.
 - [ ] Review whether `/docs`, `/redoc`, and `/openapi.json` should be exposed in
@@ -111,6 +112,10 @@ Create two accounts, A and B, and create resources owned by A:
   repeat challenge completion, and repeat certificate revocation.
 - [ ] Verify malformed CSR and CSR identifiers that do not match the order are
   rejected before signing.
+- [ ] Check that the CSR suite covers forbidden CA usages, non-DNS SANs, missing
+  SAN and mismatched CN. Confirm the CA inventory is unchanged on rejection.
+- [ ] Verify challenge polling leaves state unchanged and a failed authorization
+  stays invalid after subsequent acknowledgements, including another type.
 - [ ] Verify disallowed domains and wildcard handling match `TIKRA_ALLOWED_DOMAINS`.
 - [ ] With the test CA, complete one successful issuance and download flow, then
   confirm the certificate SANs match the authorized order.
@@ -139,6 +144,19 @@ Do not attempt to revoke or replace production certificates during testing.
   explicitly implemented and documented. The presence of an ACME `rateLimited`
   error type alone does not demonstrate that a limiter is configured.
 - [ ] Do not run DoS or high-volume load tests as part of this checklist.
+
+### 8. Review credentials before release
+
+- [ ] Scan the candidate tree and all local refs, including tool checkpoints.
+  Review individual matches in tests and examples without printing secrets.
+- [ ] Rotate exposed EAB keys and RouterOS passwords everywhere they were used.
+  Restart instances using environment variables and verify profile reloads for
+  file-backed configurations. Review accounts registered during the exposure:
+  rotating an EAB secret does not invalidate existing account keys.
+- [ ] Check backups, clones and CI artifacts. Record the owner and evidence of
+  rotation separately from repository cleanup. Verify Git integrity after cleanup.
+- [ ] Check for legacy private or symmetric account keys in existing databases
+  and backups. Retire affected credentials and re-enroll with fresh keys.
 
 ## Release checklist
 

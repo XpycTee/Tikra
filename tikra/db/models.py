@@ -58,12 +58,15 @@ class Order(Base):
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
     # Statuses: "pending" -> "ready" -> "processing" -> "valid" | "invalid"
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
-    # List of original identifiers [{"type": "dns", "value": "..."}]
+    # Canonical identifiers in first-seen order.
     identifiers: Mapped[list[dict[str, str]]] = mapped_column(JSON, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # Ready-made certificate in PEM format (will appear at Step 6)
     certificate_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revocation_started_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -125,3 +128,11 @@ class Challenge(Base):
     validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     authorization: Mapped["Authorization"] = relationship(back_populates="challenges", lazy="selectin")
+
+
+class RateLimitCounter(Base):
+    __tablename__ = "rate_limit_counters"
+
+    key: Mapped[str] = mapped_column(String(512), primary_key=True)
+    window_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    count: Mapped[int] = mapped_column(Integer, nullable=False)

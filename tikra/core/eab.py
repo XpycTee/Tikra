@@ -97,7 +97,7 @@ def _construct_mapping(
             raise yaml.constructor.ConstructorError(
                 "while constructing a mapping",
                 node.start_mark,
-                f"found duplicate key '{key}'",
+                "found duplicate key",
                 key_node.start_mark,
             )
         mapping[key] = loader.construct_object(value_node, deep=deep)
@@ -117,7 +117,14 @@ def load_eab_profiles(path: Path) -> tuple[EabProfile, ...]:
     except OSError as exc:
         raise ValueError(f"Cannot read EAB config '{path}': {exc}") from exc
     except yaml.YAMLError as exc:
-        raise ValueError(f"Invalid EAB YAML config '{path}': {exc}") from exc
+        # PyYAML includes a source excerpt that may contain an HMAC key.
+        mark = getattr(exc, "problem_mark", None)
+        where = f" at line {mark.line + 1}" if mark is not None else ""
+        problem = (
+            "duplicate key" if getattr(exc, "problem", "") == "found duplicate key"
+            else "syntax error"
+        )
+        raise ValueError(f"Invalid EAB YAML config '{path}'{where}: {problem}") from None
 
     if not isinstance(document, dict):
         raise ValueError("EAB config must be a mapping containing 'profiles'.")
@@ -203,14 +210,14 @@ class EabProfileStore:
         self._profiles = tuple(initial_profiles)
         self._signature = self._stat_signature()
 
-    def _stat_signature(self) -> tuple[int, int] | None:
+    def _stat_signature(self) -> tuple[int, int, int] | None:
         if self._path is None:
             return None
         try:
             stat = self._path.stat()
         except OSError:
             return None
-        return (stat.st_mtime_ns, stat.st_size)
+        return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
 
     def get_profiles(self) -> tuple[EabProfile, ...]:
         if self._path is None:
@@ -231,13 +238,12 @@ class EabProfileStore:
             return self._profiles
         try:
             profiles = load_eab_profiles(self._path)
-        except ValueError as exc:
+        except ValueError:
             log_event(
                 logger,
                 logging.ERROR,
                 "auth.eab.config_reload_failed",
                 path=str(self._path),
-                detail=str(exc),
             )
             return self._profiles
         self._profiles = profiles

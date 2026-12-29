@@ -1,7 +1,10 @@
 import logging
+from http import HTTPStatus
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
 from tikra.core.logging import log_event
 
@@ -51,22 +54,47 @@ class AcmeError(Exception):
         super().__init__(detail)
 
 
+def problem_response(exc: Exception) -> JSONResponse:
+    exception_class = type(exc).__name__
+    if not isinstance(exc, AcmeError) or exc.status_code == 500:
+        exc = AcmeError(
+            "serverInternal",
+            "Internal server error",
+            headers=exc.headers if isinstance(exc, AcmeError) else None,
+        )
+    log_event(
+        logger,
+        logging.ERROR if exc.status_code >= 500 else logging.INFO,
+        "http.acme_error",
+        error_type=exc.error_type,
+        exception_class=exception_class,
+        status=exc.status_code,
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        media_type="application/problem+json",
+        headers=exc.headers,
+        content={
+            "type": f"urn:ietf:params:acme:error:{exc.error_type}",
+            "detail": exc.detail,
+        },
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AcmeError)
     async def acme_error_handler(request: Request, exc: AcmeError) -> JSONResponse:
-        log_event(
-            logger,
-            logging.ERROR if exc.status_code >= 500 else logging.INFO,
-            "http.acme_error",
-            error_type=exc.error_type,
-            status=exc.status_code,
-        )
-        return JSONResponse(
-            status_code=exc.status_code,
-            media_type="application/problem+json",
-            headers=exc.headers,
-            content={
-                "type": f"urn:ietf:params:acme:error:{exc.error_type}",
-                "detail": exc.detail,
-            },
+        return problem_response(exc)
+
+    @app.exception_handler(HTTPException)
+    async def routing_error_handler(request: Request, exc: HTTPException) -> Response:
+        if exc.status_code not in {404, 405, 500}:
+            return await http_exception_handler(request, exc)
+        return problem_response(
+            AcmeError(
+                "malformed",
+                HTTPStatus(exc.status_code).phrase,
+                status_code=exc.status_code,
+                headers=dict(exc.headers or {}),
+            ),
         )

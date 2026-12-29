@@ -1,4 +1,5 @@
 import base64
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -222,6 +223,7 @@ def test_from_environment_reads_routeros_configuration(
     settings = Settings.from_environment()
 
     assert settings.ca_provider == "routeros"
+    assert settings.docs_enabled is False
     assert settings.mikrotik_rest_url == "https://router.example.test/rest"
     assert settings.mikrotik_signing_ca_name == "MyRootCA"
     assert settings.mikrotik_tls_ca_file is None
@@ -250,6 +252,13 @@ def test_from_environment_defaults_to_routeros_provider(
     settings = Settings.from_environment()
 
     assert settings.ca_provider == "routeros"
+
+
+def test_docs_require_explicit_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_config_env(monkeypatch, {})
+    assert Settings.from_environment().docs_enabled is False
+    _install_config_env(monkeypatch, {"TIKRA_DOCS_ENABLED": True})
+    assert Settings.from_environment().docs_enabled is True
 
 
 def test_debug_mode_selects_dummy_provider(
@@ -951,6 +960,25 @@ def test_from_environment_disabled_eab_ignores_env_keys(
     assert settings.eab_kid is None
     assert settings.eab_hmac_key is None
     assert settings.eab_profiles == ()
+
+
+def test_invalid_eab_yaml_omits_source_lines(tmp_path: Path) -> None:
+    path = _write_eab_yaml(tmp_path / "eab.yml", "profiles: [private-marker: ] ]\n")
+    with pytest.raises(ValueError, match="Invalid EAB YAML config") as error:
+        load_eab_profiles(path)
+    assert "private-marker" not in str(error.value)
+
+
+def test_eab_profile_store_detects_atomic_replacement(tmp_path: Path) -> None:
+    key = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
+    content = f"profiles:\n  - kid: first\n    hmac_key: {key}\n"
+    path = _write_eab_yaml(tmp_path / "eab.yml", content)
+    store = EabProfileStore(path, load_eab_profiles(path))
+    replacement = _write_eab_yaml(tmp_path / "next.yml", content.replace("first", "other"))
+    stamp = path.stat().st_mtime_ns
+    os.utime(replacement, ns=(stamp, stamp))
+    replacement.replace(path)
+    assert store.get_profiles()[0].kid == "other"
 
 
 def test_eab_profile_store_hot_reload_and_failures(tmp_path: Path) -> None:

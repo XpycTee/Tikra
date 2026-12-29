@@ -281,15 +281,15 @@ def _generate_private_key() -> rsa.RSAPrivateKey:
 
 
 def _build_csr(private_key, hostname: str) -> x509.CertificateSigningRequest:
-    common_name = hostname if len(hostname) <= 64 else hostname[:64]
+    subject = x509.Name(
+        [x509.NameAttribute(NameOID.COMMON_NAME, hostname)] if len(hostname) <= 64 else []
+    )
     return (
         x509.CertificateSigningRequestBuilder()
-        .subject_name(
-            x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
-        )
+        .subject_name(subject)
         .add_extension(
             x509.SubjectAlternativeName([x509.DNSName(hostname)]),
-            critical=False,
+            critical=not subject,
         )
         .sign(private_key, hashes.SHA256())
     )
@@ -403,10 +403,8 @@ class HTTPSInterfaceCertificateManager:
                 csr.public_bytes(serialization.Encoding.DER),
                 certificate_name,
             )
-        except Exception as exc:
-            raise HTTPSCertificateError(
-                f"RouterOS CA signing failed: {exc}"
-            ) from exc
+        except Exception:
+            raise HTTPSCertificateError("RouterOS CA signing failed") from None
 
         try:
             chain_pem = signing_result.chain_pem.encode("ascii")

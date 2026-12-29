@@ -119,6 +119,7 @@ def test_build_https_server_config_sets_tls_and_keeps_http_lifespan_off(
     assert https_config.lifespan == "on"
     assert https_config.ssl_certfile == str(cert_file)
     assert https_config.ssl_keyfile == str(key_file)
+    assert https_config.ssl_ciphers == "ECDHE+AESGCM:ECDHE+CHACHA20"
     assert http_config.port == 8000
     assert http_config.lifespan == "off"
 

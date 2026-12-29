@@ -67,6 +67,10 @@ async def init_db(engine: AsyncEngine) -> None:
             await conn.exec_driver_sql(
                 "ALTER TABLE orders ADD COLUMN revoked_at DATETIME"
             )
+        if "revocation_started_at" not in order_columns:
+            await conn.exec_driver_sql(
+                "ALTER TABLE orders ADD COLUMN revocation_started_at DATETIME"
+            )
         result = await conn.exec_driver_sql("PRAGMA table_info(accounts)")
         account_columns = {row[1] for row in result}
         if "eab_kid" not in account_columns:

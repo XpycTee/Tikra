@@ -71,6 +71,11 @@ def _parse_listen_hosts(raw_hosts: str | None) -> tuple[str, ...]:
     return tuple(hosts)
 
 
+def http_listener_from_environment() -> tuple[tuple[str, ...], int]:
+    hosts = _parse_listen_hosts(env.str("TIKRA_LISTEN_HOST", None))
+    return hosts, env.int("TIKRA_LISTEN_PORT", DEFAULT_LISTEN_PORT)
+
+
 def _normalize_listen_hosts(hosts: tuple[str, ...]) -> tuple[str, ...]:
     if not hosts:
         raise ValueError("TIKRA_LISTEN_HOST must contain at least one address.")
@@ -97,6 +102,13 @@ class Settings:
     allowed_domains: tuple[str, ...] = ()
     dns_resolvers: tuple[str, ...] = ()
     proxy_trusted_hosts: tuple[str, ...] = ("127.0.0.1", "::1")
+    rate_limit_window_seconds: int = 60
+    rate_limit_ip_global: int = 120
+    rate_limit_account_global: int = 120
+    rate_limit_ip_mutating: int = 10
+    rate_limit_account_mutating: int = 10
+    rate_limit_ip_sensitive: int = 30
+    rate_limit_account_sensitive: int = 30
     listen_hosts: tuple[str, ...] = DEFAULT_LISTEN_HOSTS
     listen_port: int = DEFAULT_LISTEN_PORT
     https_enabled: bool = False
@@ -114,6 +126,7 @@ class Settings:
     mikrotik_tls_verify: bool = True
     log_level: str = "INFO"
     log_levels: tuple[tuple[str, str], ...] = ()
+    docs_enabled: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "log_level", normalize_log_level(self.log_level))
@@ -130,6 +143,18 @@ class Settings:
 
         if not 1 <= self.https_port <= 65535:
             raise ValueError("TIKRA_HTTPS_PORT must be between 1 and 65535.")
+
+        for name in (
+            "rate_limit_window_seconds",
+            "rate_limit_ip_global",
+            "rate_limit_account_global",
+            "rate_limit_ip_mutating",
+            "rate_limit_account_mutating",
+            "rate_limit_ip_sensitive",
+            "rate_limit_account_sensitive",
+        ):
+            if getattr(self, name) < 1:
+                raise ValueError(f"TIKRA_{name.upper()} must be a positive integer.")
 
         if self.https_cert_mode is not None:
             normalized_https_cert_mode = self.https_cert_mode.strip().lower()
@@ -352,6 +377,7 @@ class Settings:
             eab_kid = None
             eab_hmac_key = None
 
+        listen_hosts, listen_port = http_listener_from_environment()
         return cls(
             base_url=env.url("TIKRA_BASE_URL"),
             skip_validation=skip_validation,
@@ -367,8 +393,15 @@ class Settings:
             proxy_trusted_hosts=_parse_clean_list(
                 env.list("TIKRA_PROXY_TRUSTED_HOSTS", ["127.0.0.1", "::1"])
             ),
-            listen_hosts=_parse_listen_hosts(env.str("TIKRA_LISTEN_HOST", None)),
-            listen_port=env.int("TIKRA_LISTEN_PORT", 8000),
+            rate_limit_window_seconds=env.int("TIKRA_RATE_LIMIT_WINDOW_SECONDS", 60),
+            rate_limit_ip_global=env.int("TIKRA_RATE_LIMIT_IP_GLOBAL", 120),
+            rate_limit_account_global=env.int("TIKRA_RATE_LIMIT_ACCOUNT_GLOBAL", 120),
+            rate_limit_ip_mutating=env.int("TIKRA_RATE_LIMIT_IP_MUTATING", 10),
+            rate_limit_account_mutating=env.int("TIKRA_RATE_LIMIT_ACCOUNT_MUTATING", 10),
+            rate_limit_ip_sensitive=env.int("TIKRA_RATE_LIMIT_IP_SENSITIVE", 30),
+            rate_limit_account_sensitive=env.int("TIKRA_RATE_LIMIT_ACCOUNT_SENSITIVE", 30),
+            listen_hosts=listen_hosts,
+            listen_port=listen_port,
             https_enabled=env.bool("TIKRA_HTTPS_ENABLED", False),
             https_port=env.int("TIKRA_HTTPS_PORT", DEFAULT_HTTPS_PORT),
             https_cert_mode=env.str("TIKRA_HTTPS_CERT_MODE", None),
@@ -379,6 +412,7 @@ class Settings:
                 env.str("TIKRA_HTTPS_KEY_FILE", None)
             ),
             debug=debug,
+            docs_enabled=env.bool("TIKRA_DOCS_ENABLED", False),
             ca_provider="dummy" if debug else configured_ca_provider,
             mikrotik_url=env.str("TIKRA_MIKROTIK_URL", None),
             mikrotik_user=env.str("TIKRA_MIKROTIK_USER", None),

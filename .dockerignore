@@ -1,4 +1,8 @@
 .env
+.env.*
+config/eab.yml
+*.key
+*.pem
 .git
 .venv
 .pytest_cache

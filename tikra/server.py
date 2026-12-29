@@ -54,6 +54,7 @@ def build_https_server_config(
         lifespan="on",
         ssl_certfile=str(cert_file),
         ssl_keyfile=str(key_file),
+        ssl_ciphers="ECDHE+AESGCM:ECDHE+CHACHA20",
     )
 
 

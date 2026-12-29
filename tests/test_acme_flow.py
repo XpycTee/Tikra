@@ -20,6 +20,7 @@ from joserfc.jwk import ECKey, OctKey, generate_key
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+import tikra.api.routes as routes_module
 from tikra.api.routes import router
 from tikra.core.config import Settings
 from tikra.core.eab import EabProfile, EabProfileStore, load_eab_profiles
@@ -431,6 +432,7 @@ async def test_acme_order_lifecycle_issues_and_downloads_certificate(
 @pytest.mark.asyncio
 async def test_concurrent_finalize_calls_ca_once_and_keeps_certificate(
     acme_client: tuple[AsyncClient, FastAPI],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import asyncio
 
@@ -459,16 +461,28 @@ async def test_concurrent_finalize_calls_ca_once_and_keeps_certificate(
         order_id = order.public_id
 
     provider = app.state.ca_provider
-    started = asyncio.Event()
+    both_ready = asyncio.Event()
     release = asyncio.Event()
+    reservation_attempts = 0
+    original_reserve = routes_module._reserve_order_for_finalization
+
+    async def synchronized_reserve(session, order_id: int) -> bool:
+        nonlocal reservation_attempts
+        reservation_attempts += 1
+        if reservation_attempts == 2:
+            both_ready.set()
+        await release.wait()
+        return await original_reserve(session, order_id)
+
+    monkeypatch.setattr(
+        routes_module, "_reserve_order_for_finalization", synchronized_reserve
+    )
 
     class DelayedCA:
         calls = 0
 
         async def sign_csr(self, csr_der: bytes, certificate_name: str, **kwargs):
             self.calls += 1
-            started.set()
-            await release.wait()
             return await provider.sign_csr(csr_der, certificate_name, **kwargs)
 
     delayed_ca = DelayedCA()
@@ -478,18 +492,19 @@ async def test_concurrent_finalize_calls_ca_once_and_keeps_certificate(
     first = asyncio.create_task(
         _post_as_account(client, app, path, key, account_url, payload)
     )
-    await started.wait()
     second = asyncio.create_task(
         _post_as_account(client, app, path, key, account_url, payload)
     )
-    second_response = await second
+    await both_ready.wait()
     release.set()
+    second_response = await second
     first_response = await first
 
     responses = [first_response, second_response]
     assert sorted(response.status_code for response in responses) == [200, 403]
     loser = next(response for response in responses if response.status_code == 403)
     assert loser.json()["type"].endswith(":orderNotReady")
+    assert reservation_attempts == 2
     assert delayed_ca.calls == 1
     assert next(r for r in responses if r.status_code == 200).json()["status"] == "valid"
     certificate_response = await _post_as_account(

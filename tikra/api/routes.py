@@ -49,6 +49,19 @@ auth_logger = logging.getLogger("tikra.auth")
 _REVOCATION_REASONS = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10}
 
 
+async def _reserve_order_for_finalization(session: AsyncSession, order_id: int) -> bool:
+    reservation = await session.execute(
+        update(Order)
+        .where(Order.id == order_id, Order.status == "ready")
+        .values(status="processing")
+    )
+    if reservation.rowcount != 1:
+        await session.rollback()
+        return False
+    await session.commit()
+    return True
+
+
 def _current_eab_profiles(request: Request) -> tuple[EabProfile, ...]:
     settings: Settings = request.app.state.settings
     store = getattr(request.app.state, "eab_profile_store", None)
@@ -824,16 +837,9 @@ async def finalize_order(
         identifiers=len(expected_domains),
     )
 
-    reservation = await session.execute(
-        update(Order)
-        .where(Order.id == order.id, Order.status == "ready")
-        .values(status="processing")
-    )
-    if reservation.rowcount != 1:
-        await session.rollback()
+    if not await _reserve_order_for_finalization(session, order.id):
         raise AcmeError("orderNotReady", "Order is already being finalized")
     order.status = "processing"
-    await session.commit()
 
     ca_started_at = time.perf_counter()
     try:

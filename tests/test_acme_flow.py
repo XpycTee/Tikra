@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 import base64
 from datetime import datetime, timedelta, timezone
@@ -30,7 +31,7 @@ from tikra.core.logging import (
     configure_logging,
     request_logging_middleware,
 )
-from tikra.core.security import ACME_JWS_REGISTRY, NonceManager
+from tikra.core.security import ACME_JWS_REGISTRY, EAB_JWS_REGISTRY, NonceManager
 from tikra.db.models import Account, Authorization, Order
 from tikra.db.session import create_db_engine, init_db
 from tikra.services.mikrotik import (
@@ -205,7 +206,7 @@ def _make_eab(
         json.dumps(key.as_dict(private=False)).encode(),
         OctKey.import_key(hmac_key),
         algorithms=["HS256"],
-        registry=ACME_JWS_REGISTRY,
+        registry=EAB_JWS_REGISTRY,
     )
 
 
@@ -452,8 +453,6 @@ async def test_concurrent_finalize_calls_ca_once_and_keeps_certificate(
     acme_client: tuple[AsyncClient, FastAPI],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import asyncio
-
     client, app = acme_client
     key = _new_client_key()
     account_url = await _create_account(client, app, key)
@@ -616,11 +615,13 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
     )
     assert failed_revocation.status_code == 500
     assert failed_revocation.json()["type"].endswith(":serverInternal")
+    assert "test revocation failure" not in failed_revocation.text
 
     async with app.state.session_factory() as session:
         stored_order = await session.get(Order, order.id)
         assert stored_order is not None
         assert stored_order.revoked_at is None
+        assert stored_order.revocation_started_at is None
 
     app.state.ca_provider = dummy_provider
     revocation_response = await client.post(
@@ -639,6 +640,51 @@ async def test_certificate_key_can_revoke_and_invalid_reason_is_rejected(
         stored_order = await session.get(Order, order.id)
         assert stored_order is not None
         assert stored_order.revoked_at is not None
+
+
+async def test_concurrent_revoke_reserves_only_one_ca_call(
+    acme_client: tuple[AsyncClient, FastAPI], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    kid = await _create_account(client, app, key)
+    provider = app.state.ca_provider
+    domain = "www.example.test"
+    issued = await provider.sign_csr(_make_csr(domain), "tikra-test")
+    async with app.state.session_factory() as session:
+        order = Order(
+            account=await session.scalar(select(Account)), status="valid",
+            identifiers=[{"type": "dns", "value": domain}],
+            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+            certificate_pem=issued.chain_pem,
+        )
+        session.add(order)
+        await session.commit()
+    leaf = x509.load_pem_x509_certificate(issued.chain_pem.encode())
+    payload = {"certificate": _b64url(leaf.public_bytes(serialization.Encoding.DER))}
+    entered, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def delayed_revoke(prefix: str) -> None:
+        calls.append(prefix)
+        entered.set()
+        await release.wait()
+
+    monkeypatch.setattr(provider, "revoke_certificate", delayed_revoke)
+    async with asyncio.timeout(10):
+        first = asyncio.create_task(_post_as_account(client, app, "/revoke-cert", key, kid, payload))
+        try:
+            await entered.wait()
+            second = await _post_as_account(client, app, "/revoke-cert", key, kid, payload)
+            assert second.status_code == 400
+            assert second.json()["type"].endswith(":alreadyRevoked")
+        finally:
+            release.set()
+            assert (await first).status_code == 200
+    assert calls == [f"tikra-{order.public_id[:12]}-"]
+    async with app.state.session_factory() as session:
+        stored = await session.get(Order, order.id)
+        assert stored.revoked_at is not None and stored.revocation_started_at is None
 
 
 @pytest.mark.asyncio
@@ -778,6 +824,63 @@ async def test_failed_challenge_invalidates_authorization_and_order(
     assert challenge_response.json()["type"] == "urn:ietf:params:acme:error:incorrectResponse"
     assert order_status_response.status_code == 200
     assert order_status_response.json()["status"] == "invalid"
+
+    async def should_not_run(*args, **kwargs) -> None:
+        pytest.fail("Terminal authorization triggered another validation")
+
+    for name in ("verify_http01", "verify_dns01", "verify_tls_alpn_01"):
+        monkeypatch.setattr(routes_module, name, should_not_run)
+    for item in authorization_response.json()["challenges"]:
+        path = urlparse(item["url"]).path
+        retry = await _post_as_account(client, app, path, key, account_url, {})
+        assert retry.status_code == 403 and retry.json()["type"].endswith(":orderNotReady")
+    for path in (order_path, authorization_path, challenge_path):
+        read = await _post_as_account(client, app, path, key, account_url)
+        assert read.json()["status"] == "invalid"
+    final = await _post_as_account(
+        client, app, order_path + "/finalize", key, account_url,
+        {"csr": _b64url(_make_csr("www.example.test"))},
+    )
+    assert final.status_code == 403 and final.json()["type"].endswith(":orderNotReady")
+
+
+async def test_late_success_cannot_restore_failed_authorization(
+    acme_client: tuple[AsyncClient, FastAPI], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    kid = await _create_account(client, app, key)
+    order = await _post_as_account(
+        client, app, "/new-order", key, kid,
+        {"identifiers": [{"type": "dns", "value": "www.example.test"}]},
+    )
+    auth_path = urlparse(order.json()["authorizations"][0]).path
+    authz = await _post_as_account(client, app, auth_path, key, kid)
+    paths = {c["type"]: urlparse(c["url"]).path for c in authz.json()["challenges"]}
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_success(*args) -> None:
+        entered.set()
+        await release.wait()
+
+    async def fast_failure(*args) -> None:
+        raise AcmeError("incorrectResponse", "Failed validation")
+
+    monkeypatch.setattr(routes_module, "verify_http01", slow_success)
+    monkeypatch.setattr(routes_module, "verify_tls_alpn_01", fast_failure)
+    read = await _post_as_account(client, app, paths["http-01"], key, kid)
+    assert read.json()["status"] == "pending" and not entered.is_set()
+    async with asyncio.timeout(10):
+        slow = asyncio.create_task(_post_as_account(client, app, paths["http-01"], key, kid, {}))
+        try:
+            await entered.wait()
+            fast = await _post_as_account(client, app, paths["tls-alpn-01"], key, kid, {})
+            assert fast.status_code == 400
+        finally:
+            release.set()
+        assert (await slow).status_code == 403
+    for path in (urlparse(order.headers["location"]).path, auth_path):
+        assert (await _post_as_account(client, app, path, key, kid)).json()["status"] == "invalid"
 
 
 @pytest.mark.asyncio
@@ -1061,12 +1164,10 @@ async def test_account_dependency_rejects_jwk_instead_of_kid(
 
 
 @pytest.mark.asyncio
-async def test_account_registration_requires_valid_eab_and_supports_only_return_existing(
+async def test_directory_advertises_account_operations_without_eab(
     acme_client: tuple[AsyncClient, FastAPI],
 ) -> None:
     client, app = acme_client
-    hmac_key = _enable_eab(app)
-    key = _new_client_key()
 
     directory = await client.get("/directory")
     assert directory.status_code == 200
@@ -1324,6 +1425,9 @@ async def test_account_registration_requires_valid_eab_and_supports_only_return_
         ([], "malformed"),
         ([{"type": "ip", "value": "192.0.2.1"}], "unsupportedIdentifier"),
         ([{"type": "dns"}], "unsupportedIdentifier"),
+        ([1], "malformed"),
+        ([{"type": "dns", "value": []}], "malformed"),
+        ([{"type": "dns", "value": 123}], "malformed"),
     ],
 )
 async def test_order_rejects_invalid_identifiers(
@@ -1345,6 +1449,45 @@ async def test_order_rejects_invalid_identifiers(
     )
 
     assert response.json()["type"].endswith(f":{expected_error}")
+
+
+async def test_order_canonicalizes_identifiers_and_discards_unknown_fields(
+    acme_client: tuple[AsyncClient, FastAPI],
+) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    kid = await _create_account(client, app, key)
+    identifiers = [
+        {"type": "dns", "value": "WWW.Example.Test", "ignored": True},
+        {"type": "dns", "value": "www.example.test"},
+        {"type": "dns", "value": "*.example.test"},
+    ]
+    order = await _post_as_account(client, app, "/new-order", key, kid, {"identifiers": identifiers})
+    assert order.status_code == 201
+    assert order.json()["identifiers"] == identifiers[1:]
+    assert len(order.json()["authorizations"]) == 2
+    for value in (" www.example.test", "a_b.example.test", "-x.example.test", "a/1.example.test"):
+        response = await _post_as_account(
+            client, app, "/new-order", key, kid, {"identifiers": [{"type": "dns", "value": value}]}
+        )
+        assert response.status_code == 400
+        assert response.json()["type"].endswith(":rejectedIdentifier")
+
+
+async def test_new_account_requires_valid_contacts(acme_client: tuple[AsyncClient, FastAPI]) -> None:
+    client, app = acme_client
+    key = _new_client_key()
+    for contact in (None, {}, "x", [123], ["x"], ["mailto:a@"], ["mailto:x@y?subject=z"],
+                    ["mailto:a@a,b@b"], ["mailto:.user@example.test"], ["tel:123"]):
+        response = await client.post(
+            "/new-acct", headers={"Content-Type": "application/jose+json"},
+            json=_signed_request(app, "/new-acct", key, json.dumps({"contact": contact}).encode()),
+        )
+        assert response.status_code == 400
+        error = "unsupportedContact" if contact == ["tel:123"] else "invalidContact"
+        assert response.json()["type"].endswith(":" + error)
+    async with app.state.session_factory() as session:
+        assert await session.scalar(select(Account)) is None
 
 
 @pytest.mark.asyncio
@@ -1695,6 +1838,11 @@ async def test_skip_validation_eab_order_and_certificate_access(
         owner_url,
     )
     assert own_certificate.status_code == 200
+    for path in (f"/order/{order_id}", f"/cert/{order_id}",
+                 urlparse(order_response.json()["authorizations"][0]).path):
+        response = await _post_as_account(client, app, path, owner_key, owner_url, {})
+        assert response.status_code == 400
+        assert response.json()["type"].endswith(":malformed")
 
     other_key = _new_client_key()
     other_url = await _create_account_with_eab(
@@ -1784,6 +1932,7 @@ async def test_ca_signing_failure_invalidates_order_and_bad_csr_is_reported(
     )
     assert failed.status_code == 500
     assert failed.json()["type"].endswith(":serverInternal")
+    assert "test signing failure" not in failed.text
 
     order_status = await _post_as_account(
         client,
@@ -1848,9 +1997,8 @@ async def test_ca_certificate_conflict_returns_rejected_identifier(
     assert response.status_code == 400
     body = response.json()
     assert body["type"] == "urn:ietf:params:acme:error:rejectedIdentifier"
-    assert "www.example.test" in body["detail"]
-    assert "manual-cert" in body["detail"]
-    assert "tikra-self-http" in body["detail"]
+    assert "manual-cert" not in body["detail"]
+    assert "tikra-self-http" not in body["detail"]
 
     order_status = await _post_as_account(
         client,

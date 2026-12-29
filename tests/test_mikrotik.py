@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 from urllib.parse import urlparse
 
 import httpx2
@@ -19,10 +20,10 @@ from tikra.services.mikrotik import (
 )
 
 
-def _make_csr(domain: str, *, include_san: bool) -> bytes:
+def _make_csr(domain: str, *, include_san: bool, cn: str | None = None) -> bytes:
     key = ec.generate_private_key(ec.SECP256R1())
     builder = x509.CertificateSigningRequestBuilder().subject_name(
-        x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, domain)])
+        x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn or domain)])
     )
     if include_san:
         builder = builder.add_extension(
@@ -111,17 +112,15 @@ async def test_routeros_sign_request_uses_requested_validity_override() -> None:
 
 
 @pytest.mark.asyncio
-async def test_dummy_ca_signs_csr_without_san() -> None:
+async def test_dummy_ca_rejects_csr_without_san() -> None:
     provider = DummyCAProvider()
 
-    result = await provider.sign_csr(
-        _make_csr("example.test", include_san=False),
-        "tikra-1-example.test",
-    )
-    leaf = x509.load_pem_x509_certificate(result.chain_pem.encode())
-
-    with pytest.raises(x509.ExtensionNotFound):
-        leaf.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
+    with pytest.raises(RouterOSCAError, match="unauthorized leaf"):
+        await provider.sign_csr(
+            _make_csr("example.test", include_san=False),
+            "tikra-1-example.test",
+        )
+    assert not provider._issued_certificates
 
 
 def test_routeros_provider_recognizes_new_and_legacy_tikra_certificate_names() -> None:
@@ -161,6 +160,8 @@ def _issue_leaf(
     ca_certificate: x509.Certificate,
     *,
     subject: x509.Name | None = None,
+    extra_extension: x509.ExtensionType | None = None,
+    replace_san: bool = False,
 ) -> x509.Certificate:
     now = datetime.now(timezone.utc)
     builder = (
@@ -173,7 +174,11 @@ def _issue_leaf(
         .not_valid_after(now + timedelta(days=90))
     )
     for extension in csr.extensions:
+        if replace_san and isinstance(extension.value, x509.SubjectAlternativeName):
+            continue
         builder = builder.add_extension(extension.value, extension.critical)
+    if extra_extension is not None:
+        builder = builder.add_extension(extra_extension, critical=True)
     return builder.sign(ca_key, hashes.SHA256())
 
 
@@ -496,6 +501,7 @@ def _install_conflicting_routeros_mock(
     certificate_records: list[dict[str, str]],
     duplicate_failures: int,
     revoke_error_ids: set[str] | None = None,
+    failure: str | None = None,
 ) -> tuple[RouterOSCAProvider, dict[str, object]]:
     ca_key, ca_certificate = _make_routeros_ca()
     files: dict[str, str] = {}
@@ -508,6 +514,7 @@ def _install_conflicting_routeros_mock(
         "deleted_certificates": deleted_certificates,
         "sign_attempts": sign_attempts,
         "files": files,
+        "renamed": False,
     }
 
     def handle_request(request: httpx2.Request) -> httpx2.Response:
@@ -542,11 +549,30 @@ def _install_conflicting_routeros_mock(
                     },
                 )
             csr = x509.load_pem_x509_csr(files[payload["file-name"]].encode("ascii"))
-            leaf = _issue_leaf(csr, ca_key, ca_certificate)
+            extension = None
+            signing_key = ca_key
+            if failure == "ca":
+                extension = x509.BasicConstraints(ca=True, path_length=None)
+            elif failure == "key_usage":
+                extension = x509.KeyUsage(
+                    True, False, False, False, False, True, False, None, None
+                )
+            elif failure == "san":
+                extension = x509.SubjectAlternativeName([x509.DNSName("other.test")])
+            elif failure == "issuer":
+                signing_key, _ = _make_routeros_ca()
+            elif failure == "key":
+                csr = x509.load_der_x509_csr(_make_csr("www.example.test", include_san=True))
+            leaf = _issue_leaf(
+                csr, signing_key, ca_certificate,
+                extra_extension=extension, replace_san=failure == "san",
+            )
             cid = f"*issued-{len(issued_certificates) + 1}"
             issued_certificates[cid] = leaf.public_bytes(
                 serialization.Encoding.PEM
             ).decode("ascii")
+            if failure == "ambiguous":
+                issued_certificates["*second"] = issued_certificates[cid]
             return httpx2.Response(200, json=[])
         if request.method == "POST" and path.endswith("/certificate/issued-revoke"):
             number = payload["numbers"]
@@ -558,6 +584,9 @@ def _install_conflicting_routeros_mock(
             revoked_numbers.append(number)
             return httpx2.Response(200, json=[])
         if request.method == "PATCH" and path.startswith("/rest/certificate/"):
+            state["renamed"] = True
+            if failure == "rename":
+                return httpx2.Response(400, text="sensitive detail")
             cid = path.rsplit("/", 1)[-1]
             return httpx2.Response(200, json={".id": cid, "name": payload["name"]})
         if request.method == "DELETE" and path.startswith("/rest/certificate/"):
@@ -566,6 +595,8 @@ def _install_conflicting_routeros_mock(
         if request.method == "POST" and path.endswith(
             "/certificate/export-certificate"
         ):
+            if failure == "export" and payload["numbers"] != "MyRootCA":
+                return httpx2.Response(400, text="sensitive detail")
             if payload["numbers"] == "MyRootCA":
                 contents = ca_certificate.public_bytes(
                     serialization.Encoding.PEM
@@ -582,6 +613,8 @@ def _install_conflicting_routeros_mock(
             return httpx2.Response(200, json=[{"data": chunk.decode("ascii")}])
         if request.method == "DELETE" and path.startswith("/rest/file/"):
             files.pop(path.rsplit("/", 1)[-1], None)
+            if failure == "cleanup":
+                return httpx2.Response(400, text="sensitive detail")
             return httpx2.Response(204)
         raise AssertionError(f"Unexpected request: {request.method} {request.url}")
 
@@ -592,6 +625,59 @@ def _install_conflicting_routeros_mock(
         lambda **kwargs: original_client(transport=transport, **kwargs),
     )
     return RouterOSCAProvider(_routeros_settings()), state
+
+
+@pytest.mark.parametrize(
+    "failure,revoked,alert",
+    [
+        ("ca", True, False),
+        ("key_usage", True, False),
+        ("san", True, False),
+        ("cn", True, False),
+        ("rename", True, False),
+        ("cleanup", True, False),
+        ("issuer", False, True),
+        ("key", False, True),
+        ("ambiguous", False, True),
+        ("export", False, True),
+        ("ca", False, True),
+    ],
+)
+async def test_failed_issuance_recovery(
+    monkeypatch: pytest.MonkeyPatch, failure: str, revoked: bool, alert: bool
+) -> None:
+    events = Mock()
+    monkeypatch.setattr("tikra.services.mikrotik.log_event", events)
+    monkeypatch.setattr("tikra.services.mikrotik.asyncio.sleep", AsyncMock())
+    provider, state = _install_conflicting_routeros_mock(
+        monkeypatch,
+        certificate_records=[{".id": "*old", "name": "tikra-1-www.example.test"}],
+        duplicate_failures=0,
+        revoke_error_ids={"*issued-1"} if failure == "ca" and alert else None,
+        failure=failure,
+    )
+    with pytest.raises(RouterOSCAError):
+        await provider.sign_csr(
+            _make_csr(
+                "www.example.test", include_san=True,
+                cn="other.test" if failure == "cn" else None,
+            ),
+            "tikra-1-www.example.test",
+        )
+    assert state["revoked_numbers"] == (["*issued-1"] if revoked else [])
+    assert state["deleted_certificates"] == []
+    assert state["renamed"] == (failure in {"rename", "cleanup"})
+    assert state["files"] == {}
+    alerts = [
+        call for call in events.call_args_list
+        if call.args[2] == "ca.certificate.reconciliation_required"
+    ]
+    assert len(alerts) == int(alert)
+    if alert:
+        assert set(alerts[0].kwargs) == {"issuance_id", "reason"}
+        assert alerts[0].kwargs["reason"] in {"unattributed", "revocation_failed"}
+        assert "sensitive detail" not in str(alerts)
+        assert "www.example.test" not in str(alerts)
 
 
 @pytest.mark.asyncio

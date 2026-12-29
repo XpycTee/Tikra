@@ -86,11 +86,29 @@ store, including revoked certificates. Tikra removes only its temporary CSR and
 exported files. Tikra does not delete certificates from RouterOS, so revocation
 keeps working for certificates that RouterOS reports as in use.
 
-RouterOS rejects a signing request when its certificate store already has a
-valid certificate with the same common name. Before it retries, Tikra revokes
+Some RouterOS configurations reject a request when a valid certificate has the
+same common name. If RouterOS reports this conflict, Tikra revokes
 only certificates it created itself: names matching its `tikra-` certificate
 prefix with the same common name. Certificates created by RouterOS's own ACME client or
 managed manually are never revoked automatically. If a conflicting certificate
 does not belong to Tikra, issuance fails with the ACME error
-`rejectedIdentifier`. The problem detail lists the conflicting certificate names
-so an operator can remove or revoke the certificate manually.
+`rejectedIdentifier`. Inspect the CA inventory locally to identify the conflict.
+
+## Recovery after an interrupted operation
+
+Tikra verifies the signature of the new certificate against the configured CA.
+If validation, renaming or file cleanup fails, Tikra attempts to revoke the new
+certificate only when exactly one new entry matches the CSR subject, public key
+and issuer signature. If attribution is uncertain or revocation fails, look for
+`ca.certificate.reconciliation_required`. Correlate the issuance ID and time
+with the request logs and the CA inventory. Verify ownership and the certificate
+fingerprint before manually revoking any unexpected issuance. A common name
+alone does not identify a certificate. Check `ca.file.cleanup_failed` separately
+for temporary files that need removal.
+
+If Tikra stops during a revocation, `orders.revocation_started_at` can remain
+set. A concurrent caller receiving `alreadyRevoked` should verify the outcome
+of the first request. For recovery, stop writers, back up SQLite, and reconcile
+the exact leaf with the CA. Record the confirmed revocation in `revoked_at` or
+clear the reservation and retry if the leaf is still active. Clear the
+reservation only after confirming the outcome.

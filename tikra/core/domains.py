@@ -1,3 +1,20 @@
+import re
+
+import idna
+
+
+def normalize_dns_identifier(value: str) -> str:
+    """Accept only DNS hostnames in ASCII (including valid IDNA A-labels)."""
+    if not value.isascii() or len(value) > 253 or value.endswith("."):
+        raise ValueError("Invalid DNS identifier")
+    normalized = value.lower()
+    hostname = normalized.removeprefix("*.")
+    if re.fullmatch(r"(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*", hostname):
+        raise ValueError("Numeric addresses are not DNS identifiers")
+    idna.encode(hostname, strict=True)
+    return normalized
+
+
 def normalize_domain_pattern(pattern: str) -> str:
     if not isinstance(pattern, str):
         raise ValueError("Domain allowlist entries must be strings.")

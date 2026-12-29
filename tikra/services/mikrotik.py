@@ -9,11 +9,14 @@ from uuid import uuid4
 
 import httpx2
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtensionOID, NameOID
 
 from tikra.core.config import Settings
+from tikra.core.csr import validate_leaf_certificate
+from tikra.core.exceptions import AcmeError
 from tikra.core.logging import log_event
 
 logger = logging.getLogger("tikra.ca")
@@ -21,6 +24,16 @@ logger = logging.getLogger("tikra.ca")
 
 class RouterOSCAError(RuntimeError):
     """A RouterOS REST request or certificate operation failed."""
+
+
+def _validate_signed_leaf(
+    csr: x509.CertificateSigningRequest, leaf: x509.Certificate
+) -> None:
+    try:
+        san = csr.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        validate_leaf_certificate(leaf, san.get_values_for_type(x509.DNSName))
+    except (AcmeError, x509.ExtensionNotFound) as exc:
+        raise RouterOSCAError("CA returned an unauthorized leaf certificate.") from exc
 
 
 class RouterOSCertificateConflictError(RouterOSCAError):
@@ -112,11 +125,12 @@ class DummyCAProvider:
 
         try:
             san = csr.extensions.get_extension_for_oid(ExtensionOID.SUBJECT_ALTERNATIVE_NAME)
-            builder = builder.add_extension(san.value, critical=False)
+            builder = builder.add_extension(san.value, critical=san.critical or not csr.subject)
         except x509.ExtensionNotFound:
             pass
 
         leaf_cert = builder.sign(self._ca_key, hashes.SHA256())
+        _validate_signed_leaf(csr, leaf_cert)
         self._issued_certificates.add(certificate_name)
 
         leaf_pem = leaf_cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
@@ -202,7 +216,6 @@ class RouterOSCAProvider:
         request_id = uuid4().hex
         csr_file = f"tikra-{request_id}.csr"
         temporary_files = [csr_file]
-        revoked_certificate_names: tuple[str, ...] = ()
 
         verify: bool | str = (
             False
@@ -223,131 +236,176 @@ class RouterOSCAProvider:
                 timeout=50.0,
             ) as client:
                 existing_certificate_ids = await self._list_certificate_ids(client)
-                await self._request(
-                    client,
-                    "PUT",
-                    "/file",
-                    json_body={
-                        "name": csr_file,
-                        "contents": csr_pem.decode("ascii"),
-                    },
-                )
                 try:
-                    await self._sign_certificate_request(
-                        client,
-                        csr_file,
-                        effective_validity_days,
+                    revoked_certificate_names = await self._upload_and_sign(
+                        client, csr, csr_file, csr_pem, effective_validity_days
                     )
-                except RouterOSCAError as exc:
-                    if not self._is_duplicate_common_name_error(exc):
-                        raise
-                    revoked_names, revoke_errors, conflicting_names = (
-                        await self._revoke_conflicting_certificates(client, csr)
-                    )
-                    if revoke_errors:
-                        log_event(
-                            logger,
-                            logging.DEBUG,
-                            "ca.certificate.supersede_failed",
-                            count=len(revoke_errors),
+                except (Exception, asyncio.CancelledError):
+                    # The signing response can be lost after the CA accepts a CSR.
+                    await self._recover_failed_issuance(client, None, request_id)
+                    await self._cleanup_files(tuple(temporary_files))
+                    raise
+
+                certificate_id = None
+                cleanup_started = False
+                try:
+                    await asyncio.sleep(3)
+                    new_certificate_ids = (
+                        await self._list_certificate_ids(client)
+                    ) - existing_certificate_ids
+                    if not new_certificate_ids:
+                        raise RouterOSCAError(
+                            "RouterOS did not expose the newly signed certificate."
                         )
-                    if not revoked_names:
-                        raise RouterOSCertificateConflictError(
-                            self._csr_common_name(csr) or "",
-                            conflicting_names,
-                        ) from exc
-                    log_event(
-                        logger,
-                        logging.INFO,
-                        "ca.certificate.superseded",
-                        count=len(revoked_names),
-                        certificates=",".join(revoked_names),
+
+                    issuer_file = f"tikra-{request_id}-issuer"
+                    temporary_files.append(f"{issuer_file}.crt")
+                    await self._request(
+                        client,
+                        "POST",
+                        "/certificate/export-certificate",
+                        json_body={
+                            "numbers": self._settings.mikrotik_signing_ca_name or "",
+                            "file-name": issuer_file,
+                        },
+                    )
+                    issuer_pem = await self._read_file(client, f"{issuer_file}.crt")
+                    certificate_id, leaf_pem = await self._export_matching_certificate(
+                        client,
+                        csr,
+                        sorted(new_certificate_ids),
+                        request_id,
+                        temporary_files,
+                        issuer_pem,
+                    )
+                    chain = self._validate_and_combine_chain(csr, leaf_pem, issuer_pem)
+                    rename_response = await self._request(
+                        client,
+                        "PATCH",
+                        f"/certificate/{certificate_id}",
+                        json_body={"name": certificate_name},
                     )
                     try:
-                        await self._sign_certificate_request(
-                            client,
-                            csr_file,
-                            effective_validity_days,
+                        renamed_certificate = rename_response.json()
+                    except ValueError as exc:
+                        raise RouterOSCAError(
+                            "RouterOS returned an invalid response when renaming the "
+                            "issued certificate."
+                        ) from exc
+                    if (
+                        not isinstance(renamed_certificate, dict)
+                        or renamed_certificate.get(".id", certificate_id) != certificate_id
+                        or renamed_certificate.get("name") != certificate_name
+                    ):
+                        raise RouterOSCAError(
+                            "RouterOS did not apply the requested certificate name."
                         )
-                    except RouterOSCAError as retry_exc:
-                        if self._is_duplicate_common_name_error(retry_exc):
-                            raise RouterOSCertificateConflictError(
-                                self._csr_common_name(csr) or "",
-                                conflicting_names,
-                            ) from retry_exc
-                        raise
-                    revoked_certificate_names = tuple(revoked_names)
-                await asyncio.sleep(3)
-                new_certificate_ids = (
-                    await self._list_certificate_ids(client)
-                ) - existing_certificate_ids
-                if not new_certificate_ids:
-                    raise RouterOSCAError(
-                        "RouterOS did not expose the newly signed certificate."
-                    )
 
-                certificate_id, leaf_pem = await self._export_matching_certificate(
-                    client,
-                    csr,
-                    sorted(new_certificate_ids),
-                    request_id,
-                    temporary_files,
-                )
-                rename_response = await self._request(
-                    client,
-                    "PATCH",
-                    f"/certificate/{certificate_id}",
-                    json_body={"name": certificate_name},
-                )
-                try:
-                    renamed_certificate = rename_response.json()
-                except ValueError as exc:
-                    raise RouterOSCAError(
-                        "RouterOS returned an invalid response when renaming the "
-                        "issued certificate."
-                    ) from exc
-                if (
-                    not isinstance(renamed_certificate, dict)
-                    or renamed_certificate.get("name") != certificate_name
-                ):
-                    raise RouterOSCAError(
-                        "RouterOS did not apply the requested certificate name."
-                    )
+                    cleanup_started = True
+                    if await self._cleanup_files(tuple(temporary_files)):
+                        raise RouterOSCAError(
+                            "Certificate was signed, but temporary-file cleanup failed."
+                        )
+                except (Exception, asyncio.CancelledError):
+                    await self._recover_failed_issuance(client, certificate_id, request_id)
+                    if not cleanup_started:
+                        await self._cleanup_files(tuple(temporary_files))
+                    raise
+        finally:
+            signing_lock.release()
+        return SigningResult(
+            chain_pem=chain, revoked_certificate_names=revoked_certificate_names
+        )
 
-                issuer_file = f"tikra-{request_id}-issuer"
-                temporary_files.append(f"{issuer_file}.crt")
+    async def _recover_failed_issuance(
+        self,
+        client: httpx2.AsyncClient,
+        certificate_id: str | None,
+        request_id: str,
+    ) -> None:
+        reason = "unattributed"
+        if certificate_id is not None:
+            try:
                 await self._request(
                     client,
                     "POST",
-                    "/certificate/export-certificate",
-                    json_body={
-                        "numbers": self._settings.mikrotik_signing_ca_name or "",
-                        "file-name": issuer_file,
-                    },
+                    "/certificate/issued-revoke",
+                    json_body={"numbers": certificate_id},
                 )
-                issuer_pem = await self._read_file(client, f"{issuer_file}.crt")
-                chain = self._validate_and_combine_chain(csr, leaf_pem, issuer_pem)
-        except RouterOSCAError as exc:
-            cleanup_errors = await self._cleanup_files(tuple(temporary_files))
-            if cleanup_errors:
-                raise RouterOSCAError(
-                    f"{exc} Temporary-file cleanup also failed: "
-                    f"{'; '.join(cleanup_errors)}"
-                ) from exc
-            raise
-        finally:
-            signing_lock.release()
-
-        cleanup_errors = await self._cleanup_files(tuple(temporary_files))
-        if cleanup_errors:
-            raise RouterOSCAError(
-                "Certificate was signed, but temporary-file cleanup failed: "
-                + "; ".join(cleanup_errors)
-            )
-        return SigningResult(
-            chain_pem=chain,
-            revoked_certificate_names=revoked_certificate_names,
+                return
+            except Exception:
+                reason = "revocation_failed"
+        log_event(
+            logger,
+            logging.ERROR,
+            "ca.certificate.reconciliation_required",
+            issuance_id=request_id,
+            reason=reason,
         )
+
+    async def _upload_and_sign(
+        self,
+        client: httpx2.AsyncClient,
+        csr: x509.CertificateSigningRequest,
+        csr_file: str,
+        csr_pem: bytes,
+        effective_validity_days: int,
+    ) -> tuple[str, ...]:
+        await self._request(
+            client,
+            "PUT",
+            "/file",
+            json_body={
+                "name": csr_file,
+                "contents": csr_pem.decode("ascii"),
+            },
+        )
+        try:
+            await self._sign_certificate_request(
+                client,
+                csr_file,
+                effective_validity_days,
+            )
+        except RouterOSCAError as exc:
+            if not self._is_duplicate_common_name_error(exc):
+                raise
+            revoked_names, revoke_errors, conflicting_names = (
+                await self._revoke_conflicting_certificates(client, csr)
+            )
+            if revoke_errors:
+                log_event(
+                    logger,
+                    logging.DEBUG,
+                    "ca.certificate.supersede_failed",
+                    count=len(revoke_errors),
+                )
+            if not revoked_names:
+                raise RouterOSCertificateConflictError(
+                    self._csr_common_name(csr) or "",
+                    conflicting_names,
+                ) from exc
+            log_event(
+                logger,
+                logging.INFO,
+                "ca.certificate.superseded",
+                count=len(revoked_names),
+                certificates=",".join(revoked_names),
+            )
+            try:
+                await self._sign_certificate_request(
+                    client,
+                    csr_file,
+                    effective_validity_days,
+                )
+            except RouterOSCAError as retry_exc:
+                if self._is_duplicate_common_name_error(retry_exc):
+                    raise RouterOSCertificateConflictError(
+                        self._csr_common_name(csr) or "",
+                        conflicting_names,
+                    ) from retry_exc
+                raise
+            return tuple(revoked_names)
+        return ()
 
     async def _sign_certificate_request(
         self,
@@ -620,36 +678,40 @@ class RouterOSCAProvider:
         certificate_ids: list[str],
         request_id: str,
         temporary_files: list[str],
+        issuer_pem: bytes,
     ) -> tuple[str, bytes]:
-        errors: list[str] = []
+        issuer = self._single_certificate(issuer_pem)
+        match = None
         for index, certificate_id in enumerate(certificate_ids):
+            if not re.fullmatch(r"\*[A-Za-z0-9_-]+", certificate_id):
+                raise RouterOSCAError("RouterOS returned an invalid certificate ID.")
             output_file = f"tikra-{request_id}-leaf-{index}"
             temporary_files.append(f"{output_file}.crt")
-            try:
-                await self._request(
-                    client,
-                    "POST",
-                    "/certificate/export-certificate",
-                    json_body={
-                        "numbers": certificate_id,
-                        "file-name": output_file,
-                    },
-                )
-                certificate_pem = await self._read_file(
-                    client,
-                    f"{output_file}.crt",
-                )
-            except RouterOSCAError as exc:
-                errors.append(f"{certificate_id}: {exc}")
+            await self._request(
+                client,
+                "POST",
+                "/certificate/export-certificate",
+                json_body={"numbers": certificate_id, "file-name": output_file},
+            )
+            certificate_pem = await self._read_file(client, f"{output_file}.crt")
+            leaf = self._single_certificate(certificate_pem)
+            # Defer SAN policy until a unique issuance can be safely revoked.
+            if leaf.subject != csr.subject or leaf == issuer:
                 continue
-            if self._certificate_matches_csr(csr, certificate_pem):
-                return certificate_id, certificate_pem
-            errors.append(f"{certificate_id}: public key does not match the CSR")
-        detail = f" Details: {'; '.join(errors)}" if errors else ""
-        raise RouterOSCAError(
-            "RouterOS did not return a newly signed certificate matching the CSR."
-            + detail
-        )
+            if leaf.public_key() != csr.public_key():
+                continue
+            try:
+                leaf.verify_directly_issued_by(issuer)
+            except (InvalidSignature, ValueError, TypeError, UnsupportedAlgorithm):
+                continue
+            if match is not None:
+                raise RouterOSCAError("RouterOS returned ambiguous signed certificates.")
+            match = certificate_id, certificate_pem
+        if match is None:
+            raise RouterOSCAError(
+                "RouterOS did not return a newly signed certificate matching the CSR."
+            )
+        return match
 
     async def _read_file(
         self,
@@ -727,76 +789,29 @@ class RouterOSCAProvider:
                     )
                 except RouterOSCAError as exc:
                     errors.append(f"{filename}: {exc}")
+        if errors:
+            log_event(logger, logging.ERROR, "ca.file.cleanup_failed", count=len(errors))
         return errors
 
     @staticmethod
-    def _certificate_matches_csr(
-        csr: x509.CertificateSigningRequest,
-        certificate_pem: bytes,
-    ) -> bool:
-        cert_pattern = re.compile(
-            rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-            re.DOTALL,
-        )
-        matches = cert_pattern.findall(certificate_pem)
-        if not matches:
-            return False
+    def _single_certificate(pem: bytes) -> x509.Certificate:
         try:
-            certificate = x509.load_pem_x509_certificate(matches[0])
-        except ValueError:
-            return False
-        if certificate.subject != csr.subject:
-            return False
-        try:
-            csr_san = csr.extensions.get_extension_for_oid(
-                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
-            ).value
-        except x509.ExtensionNotFound:
-            csr_san = None
-        try:
-            certificate_san = certificate.extensions.get_extension_for_oid(
-                ExtensionOID.SUBJECT_ALTERNATIVE_NAME
-            ).value
-        except x509.ExtensionNotFound:
-            certificate_san = None
-        if certificate_san != csr_san:
-            return False
-        csr_public_key = csr.public_key().public_bytes(
-            serialization.Encoding.DER,
-            serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        certificate_public_key = certificate.public_key().public_bytes(
-            serialization.Encoding.DER,
-            serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        return certificate_public_key == csr_public_key
+            (certificate,) = x509.load_pem_x509_certificates(pem)
+        except ValueError as exc:
+            raise RouterOSCAError(
+                "RouterOS did not return exactly one PEM certificate."
+            ) from exc
+        return certificate
 
-    @staticmethod
+    @classmethod
     def _validate_and_combine_chain(
+        cls,
         csr: x509.CertificateSigningRequest,
         leaf_pem: bytes,
         issuer_pem: bytes,
     ) -> str:
-        cert_pattern = re.compile(
-            rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
-            re.DOTALL,
-        )
-        leaf_matches = cert_pattern.findall(leaf_pem)
-        issuer_matches = cert_pattern.findall(issuer_pem)
-        if len(leaf_matches) != 1 or len(issuer_matches) != 1:
-            raise RouterOSCAError(
-                "RouterOS did not return exactly one PEM certificate for the "
-                "issued certificate and configured CA."
-            )
-
-        try:
-            leaf = x509.load_pem_x509_certificate(leaf_matches[0])
-            issuer = x509.load_pem_x509_certificate(issuer_matches[0])
-        except ValueError as exc:
-            raise RouterOSCAError(
-                "RouterOS returned invalid PEM certificate data."
-            ) from exc
-
+        leaf = cls._single_certificate(leaf_pem)
+        issuer = cls._single_certificate(issuer_pem)
         csr_public_key = csr.public_key().public_bytes(
             serialization.Encoding.DER,
             serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -813,6 +828,7 @@ class RouterOSCAProvider:
             raise RouterOSCAError(
                 "RouterOS returned a certificate with a different subject."
             )
+        _validate_signed_leaf(csr, leaf)
         try:
             csr_san = csr.extensions.get_extension_for_oid(
                 ExtensionOID.SUBJECT_ALTERNATIVE_NAME
@@ -836,9 +852,11 @@ class RouterOSCAProvider:
                 "the configured CA."
             )
 
+        try:
+            leaf.verify_directly_issued_by(issuer)
+        except (InvalidSignature, ValueError, TypeError, UnsupportedAlgorithm) as exc:
+            raise RouterOSCAError("RouterOS returned an invalid issuer signature.") from exc
         return (
-            leaf_matches[0].decode("ascii")
-            + "\n"
-            + issuer_matches[0].decode("ascii")
-            + "\n"
-        )
+            leaf.public_bytes(serialization.Encoding.PEM)
+            + issuer.public_bytes(serialization.Encoding.PEM)
+        ).decode("ascii")

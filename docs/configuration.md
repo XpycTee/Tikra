@@ -31,10 +31,11 @@ Tikra reads configuration from environment variables and `.env` at startup.
 | `TIKRA_CERTIFICATE_VALIDITY_DAYS` | `90` | Default validity period in days for issued certificates. An EAB profile can override it. RouterOS may limit it to the signing CA's remaining validity |
 | `TIKRA_SKIP_VALIDATION` | `false` | Marks authorizations ready immediately and disables challenge checks |
 | `TIKRA_EAB_ENABLED` | `false` | Requires External Account Binding for new accounts. EAB is always required when skip-validation is true. An existing EAB YAML file takes priority over `TIKRA_EAB_KID` / `TIKRA_EAB_HMAC_KEY` |
-| `TIKRA_EAB_CONFIG_PATH` | `/config/eab.yml` | Optional multi-profile EAB YAML path. The file is required when the path is explicitly configured. The file is reloaded when its modification time or size changes. See [External Account Binding profiles](#external-account-binding-profiles) |
+| `TIKRA_EAB_CONFIG_PATH` | `/config/eab.yml` | Optional multi-profile EAB YAML path. The file is required when the path is explicitly configured. Tikra detects file replacement, modification time and size changes. See [External Account Binding profiles](#external-account-binding-profiles) |
 | `TIKRA_EAB_KID` | Unset | Simple single-key EAB key identifier. Required when EAB or skip-validation is active and no EAB YAML file is present. Ignored when the YAML file exists |
 | `TIKRA_EAB_HMAC_KEY` | Unset | Simple single-key EAB HMAC key, base64url-encoded. Must decode to at least 32 bytes. Required when EAB or skip-validation is active and no EAB YAML file is present. Ignored when the YAML file exists |
 | `TIKRA_DEBUG` | `false` | Selects the in-memory test CA instead of RouterOS |
+| `TIKRA_DOCS_ENABLED` | `false` | Publishes Swagger UI (`/docs`), ReDoc (`/redoc`) and `/openapi.json` without authentication. Disabled by default even in debug mode. The UIs load external assets from jsDelivr, FastAPI and Google Fonts |
 | `TIKRA_CA_PROVIDER` | `routeros` | Certificate signer. Use `routeros` for an existing RouterOS CA. `dummy` is available only in debug mode |
 | `TIKRA_MIKROTIK_URL` | Unset | Required with the RouterOS provider (the default). RouterOS host URL with an optional `/rest` path. HTTPS is recommended. Plain HTTP is accepted with a startup warning |
 | `TIKRA_MIKROTIK_USER` | Unset | Required with the RouterOS provider (the default). Dedicated RouterOS REST username |
@@ -54,6 +55,12 @@ for example `0.0.0.0`, `::`, `[::]`,
 networks, and scoped IPv6 addresses. The plain `uvicorn` CLI with `--host` still binds
 only one address. Use `python -m tikra` for configured multi-address listeners.
 
+The Docker health check requests `/livez` on `TIKRA_LISTEN_PORT`. It tries the
+configured addresses in order, using `127.0.0.1` for `0.0.0.0` and `::1` for
+`::`. A single HTTP 200 response passes the check. The image entrypoint sets
+`umask 077` for new files. Review existing volume permissions on upgrade and
+restrict the data directory and backups to the service account.
+
 When Tikra is behind a reverse proxy, set `TIKRA_PROXY_TRUSTED_HOSTS` to the
 proxy's source IP address or network (for example, `172.20.0.0/16` for a
 dedicated Docker network). Tikra then uses the proxy's `X-Forwarded-For` and
@@ -65,7 +72,8 @@ ACME JWS requests use fixed-window rate limits stored in SQLite, shared by
 workers using the same database. All JWS requests have per-IP and (after account
 authentication) per-account limits. Account/order creation, key changes, and
 finalization also have the stricter `mutating` limits; challenges and
-revocations use the `sensitive` limits. Exceeding any limit returns ACME
+revocations use the `sensitive` limits. A request consumes each applicable
+bucket once. Account limits apply after signature verification. Exceeding any limit returns ACME
 `rateLimited` (HTTP 429) with `Retry-After`. Every setting must be a positive
 integer. The global limits include normal polling, so raise them if a legitimate
 ACME client workload needs more requests. IP limits use the client address
@@ -126,10 +134,10 @@ existing certificate is still valid, Tikra keeps serving it and tries again
 later. If no valid certificate exists and issuance fails, Tikra stops startup
 with an error.
 
-RouterOS certificate conflict handling still applies. Tikra revokes a previous
-Tikra certificate with the same common name before it re-issues. If a
-certificate not created by Tikra conflicts, issuance fails with an actionable
-error.
+If RouterOS reports a duplicate common name, Tikra applies the
+[certificate conflict policy](routeros.md). Automatic CSRs omit the common
+name for hostnames longer than 64 characters. Direct HTTPS uses ECDHE with
+AES-GCM or ChaCha20 for TLS 1.2 and the platform defaults for TLS 1.3.
 
 The HTTP listener remains available alongside HTTPS. You decide whether to
 publish only the HTTPS port or block the HTTP port at the firewall. Tikra does
@@ -138,7 +146,9 @@ not redirect HTTP requests to HTTPS.
 !!! important
     When `TIKRA_SKIP_VALIDATION=true`, Tikra automatically requires EAB and keeps domain allowlisting active. Use skip-validation mode only for trusted testing.
 
-Keep `.env` out of source control. Git ignores it and `config/eab.yml`, and the files may contain EAB secrets.
+Keep `.env`, its backups and `config/eab.yml` out of source control and build
+contexts. Restrict them to the service account (mode `0600`). Keep the proxy
+backend on an internal network and publish only the required listener ports.
 
 ## External Account Binding profiles
 
@@ -183,9 +193,11 @@ Each profile has:
 
 The YAML file is validated strictly at startup: unknown keys, duplicate keys,
 duplicate `kid` values, an empty `profiles` list, invalid base64url keys, and
-invalid domain patterns are errors. The file is watched for modification-time
-or size changes on `newAccount`, `newOrder`, and `finalize` requests without a
-restart. A valid change replaces the active profiles. An invalid reload keeps
+invalid domain patterns are errors. Tikra checks the file inode, modification
+time and size on `newAccount`, `newOrder`, and `finalize` requests. In Docker,
+mount the containing directory so the service sees atomic file replacements.
+File sharing can delay visibility. Confirm `auth.eab.config_reloaded` on every
+instance before relying on profile removal. An invalid reload keeps
 the last valid profiles and logs an error. Deleting the file removes all
 profiles until it is recreated.
 

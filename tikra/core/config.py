@@ -71,6 +71,11 @@ def _parse_listen_hosts(raw_hosts: str | None) -> tuple[str, ...]:
     return tuple(hosts)
 
 
+def http_listener_from_environment() -> tuple[tuple[str, ...], int]:
+    hosts = _parse_listen_hosts(env.str("TIKRA_LISTEN_HOST", None))
+    return hosts, env.int("TIKRA_LISTEN_PORT", DEFAULT_LISTEN_PORT)
+
+
 def _normalize_listen_hosts(hosts: tuple[str, ...]) -> tuple[str, ...]:
     if not hosts:
         raise ValueError("TIKRA_LISTEN_HOST must contain at least one address.")
@@ -121,6 +126,7 @@ class Settings:
     mikrotik_tls_verify: bool = True
     log_level: str = "INFO"
     log_levels: tuple[tuple[str, str], ...] = ()
+    docs_enabled: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "log_level", normalize_log_level(self.log_level))
@@ -371,6 +377,7 @@ class Settings:
             eab_kid = None
             eab_hmac_key = None
 
+        listen_hosts, listen_port = http_listener_from_environment()
         return cls(
             base_url=env.url("TIKRA_BASE_URL"),
             skip_validation=skip_validation,
@@ -393,8 +400,8 @@ class Settings:
             rate_limit_account_mutating=env.int("TIKRA_RATE_LIMIT_ACCOUNT_MUTATING", 10),
             rate_limit_ip_sensitive=env.int("TIKRA_RATE_LIMIT_IP_SENSITIVE", 30),
             rate_limit_account_sensitive=env.int("TIKRA_RATE_LIMIT_ACCOUNT_SENSITIVE", 30),
-            listen_hosts=_parse_listen_hosts(env.str("TIKRA_LISTEN_HOST", None)),
-            listen_port=env.int("TIKRA_LISTEN_PORT", 8000),
+            listen_hosts=listen_hosts,
+            listen_port=listen_port,
             https_enabled=env.bool("TIKRA_HTTPS_ENABLED", False),
             https_port=env.int("TIKRA_HTTPS_PORT", DEFAULT_HTTPS_PORT),
             https_cert_mode=env.str("TIKRA_HTTPS_CERT_MODE", None),
@@ -405,6 +412,7 @@ class Settings:
                 env.str("TIKRA_HTTPS_KEY_FILE", None)
             ),
             debug=debug,
+            docs_enabled=env.bool("TIKRA_DOCS_ENABLED", False),
             ca_provider="dummy" if debug else configured_ca_provider,
             mikrotik_url=env.str("TIKRA_MIKROTIK_URL", None),
             mikrotik_user=env.str("TIKRA_MIKROTIK_USER", None),

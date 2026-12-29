@@ -28,6 +28,36 @@ account's `kid` or a `jwk` matching the certificate's public key. The payload
 contains the base64url-encoded DER certificate and may include a revocation
 `reason` from RFC 5280.
 
+Use flattened JWS JSON with `protected`, `payload`, and `signature`. Sign the
+exact configured public URL without a query string. Account and certificate keys
+must be public EC or RSA JWKs. Tikra accepts ES256/384/512 and RS256/384/512.
+HS256 is reserved for the nested external account binding. Account registration
+requires a JSON object; `contact`, when present, is an array of ASCII `mailto:`
+URIs, each with a single plain mailbox and no URI headers. An empty list is valid.
+
+For POST-as-GET, sign zero bytes (`"payload": ""`). Sending `{}` to an order,
+authorization or certificate URL returns `malformed`. On a challenge URL, a
+zero-byte payload reads the challenge and `{}` starts validation. Repeating a
+valid challenge returns its result. A failed validation makes the authorization
+and order `invalid`. Create a new order to try again, even with a different
+challenge type.
+
+## Identifiers and certificates
+
+Send DNS names as ASCII, using IDNA A-labels for internationalized names.
+Tikra allows a single leading `*.` wildcard. It rejects IP literals, numeric
+addresses, whitespace, a trailing dot, invalid labels, labels over 63 octets,
+and names over 253 octets. Tikra lowercases names, drops unknown identifier
+fields, and keeps the first occurrence of each distinct name. The apex and
+its wildcard are distinct identifiers.
+
+The CSR must include a DNS-only subjectAltName extension matching the complete
+order. A common name is optional and must match one of those DNS names. Tikra
+returns `badCSR` before signing for missing or unauthorized names, CA privileges,
+or extensions outside the TLS leaf policy. The supported extensions are SAN,
+non-CA basic constraints, TLS key usage, server/client authentication EKU, and
+TLS Feature. Tikra checks the signed leaf again before accepting it.
+
 The directory always includes `meta.externalAccountRequired` with the value
 matching the EAB configuration. The `/key-change` endpoint implements RFC 8555
 Section 7.3.5: the client signs the outer JWS with the current account key and
@@ -38,30 +68,32 @@ the new key already belongs to another account, Tikra returns `409 Conflict`
 with that account's URL in the `Location` header.
 
 A successful key rollover returns an empty `200` response. A successful
-revocation also returns an empty `200` response. A repeated revocation returns
-`alreadyRevoked`. Tikra treats the revocation reason as an advisory hint.
+revocation also returns an empty `200` response. A repeated or concurrent
+revocation returns `alreadyRevoked`. Only the request holding the database
+reservation calls the CA. A CA error releases that reservation for retry.
+Tikra treats the revocation reason as an advisory hint.
 RouterOS's `issued-revoke` operation does not accept a reason value.
 
 After signing, Tikra matches the new RouterOS certificate to the order's CSR.
 It sets the certificate name to `tikra-{public_id[:12]}-{first_domain}`, using
 the first 12 hexadecimal characters of the order's public ID. To revoke a
 certificate, Tikra finds the name prefix from the order that issued it. This
-avoids ambiguity when a certificate's common name differs from its SANs.
+avoids ambiguity when multiple certificates have the same common name.
 
 The order public ID is random, so the certificate name does not repeat after
 you recreate Tikra's database. This also keeps new orders from colliding with
 old RouterOS certificate names. Legacy numeric Tikra certificate names are still
 recognized as Tikra-owned during conflict cleanup.
 
-RouterOS refuses to sign a CSR when a valid certificate with the same common
-name already exists. In that case, Tikra revokes the conflicting Tikra
+If RouterOS refuses to sign because a valid certificate with the same common
+name already exists, Tikra revokes the conflicting Tikra
 certificates and retries the signing request once. This lets renewal and
 re-issuance work on the same domain without removing RouterOS certificate
 entries manually. It still works after you recreate Tikra's state. Tikra marks
 superseded orders it knows about as revoked, so their `/revoke-cert` requests
 return `alreadyRevoked`. If the remaining conflict is with a certificate not
-created by Tikra, Tikra returns `rejectedIdentifier` with the conflicting
-certificate names in the problem detail.
+created by Tikra, Tikra returns `rejectedIdentifier`. CA record names and REST
+diagnostics stay out of client responses.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |

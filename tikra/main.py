@@ -1,14 +1,15 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from starlette.middleware.base import RequestResponseEndpoint
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from tikra.api.routes import router 
+from tikra.api.routes import router
 from tikra.core.config import Settings
 from tikra.core.eab import EabProfileStore
-from tikra.core.exceptions import register_exception_handlers
+from tikra.core.exceptions import problem_response, register_exception_handlers
 from tikra.core.logging import (
     configure_logging,
     log_event,
@@ -17,6 +18,16 @@ from tikra.core.logging import (
 from tikra.core.security import NonceManager
 from tikra.db.session import create_db_engine, init_db
 from tikra.services.mikrotik import DummyCAProvider, RouterOSCAProvider
+
+
+DEFAULT_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+DOCS_CSP = (
+    DEFAULT_CSP
+    + "; script-src 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+    "font-src https://fonts.gstatic.com; img-src 'self' data: https://fastapi.tiangolo.com; "
+    "connect-src 'self'; worker-src blob:"
+)
 
 
 def create_app() -> FastAPI:
@@ -82,6 +93,9 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="Tikra: Lightweight ACME Registration Authority",
         debug=False,
+        openapi_url="/openapi.json" if settings.docs_enabled else None,
+        docs_url="/docs" if settings.docs_enabled else None,
+        redoc_url="/redoc" if settings.docs_enabled else None,
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -104,11 +118,27 @@ def create_app() -> FastAPI:
     register_exception_handlers(app)
 
     @app.middleware("http")
-    async def add_acme_nonce_header(request: Request, call_next):
-        response = await call_next(request)
+    async def add_response_headers(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            response = problem_response(exc)
         if "Replay-Nonce" not in response.headers:
             response.headers["Replay-Nonce"] = request.app.state.nonce_manager.generate()
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        docs_html = (
+            settings.docs_enabled
+            and request.url.path.removeprefix(request.scope.get("root_path", "")) in {
+                app.docs_url, app.redoc_url, app.swagger_ui_oauth2_redirect_url
+            }
+            and response.headers.get("Content-Type", "").startswith("text/html")
+        )
+        response.headers["Content-Security-Policy"] = DOCS_CSP if docs_html else DEFAULT_CSP
         return response
 
     @app.middleware("http")

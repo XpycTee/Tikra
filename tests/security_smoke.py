@@ -69,8 +69,18 @@ def main(base_url: str) -> None:
         assert response.status_code == 400, response.text
         assert response.json()["type"].endswith(":badNonce"), response.text
 
-        docs = client.get("/docs")
-        assert docs.status_code in {200, 404}, docs.text
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            missing = client.get(path)
+            assert missing.status_code == 404
+            assert missing.headers["content-type"] == "application/problem+json"
+            assert missing.json()["type"].endswith(":malformed")
+            assert missing.headers["replay-nonce"]
+        for result in (directory_response, response, missing):
+            assert result.headers["cache-control"] == "no-store"
+            assert result.headers["x-frame-options"] == "DENY"
+            assert result.headers["x-content-type-options"] == "nosniff"
+            assert result.headers["referrer-policy"] == "no-referrer"
+            assert "frame-ancestors 'none'" in result.headers["content-security-policy"]
 
 
 if __name__ == "__main__":

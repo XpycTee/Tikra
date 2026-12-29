@@ -558,6 +558,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#8-review-credentials-before-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Review credentials before release
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -774,6 +785,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#8-review-credentials-before-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Review credentials before release
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -906,9 +928,8 @@ need a running service and a reviewer.</p>
 </tbody>
 </table>
 <p>The ACME directory is served at <code>/directory</code>; it is distinct from FastAPI's
-<code>/openapi.json</code>. Review both when endpoint behavior or published documentation
-changes. OpenAPI output is generated during CI and should not be treated as the
-complete ACME specification.</p>
+<code>/openapi.json</code>. HTTP documentation routes are disabled by default. Generate
+the schema with <code>app.openapi()</code> in CI and check the public directory separately.</p>
 <h2 id="manual-staging-checks">Manual staging checks<a class="headerlink" href="#manual-staging-checks" title="Permanent link">&para;</a></h2>
 <p>Run these checks against a dedicated staging instance. Record the build/version,
 date, tester, result, and sanitized evidence for each check.</p>
@@ -931,6 +952,8 @@ date, tester, result, and sanitized evidence for each check.</p>
 <li>[ ] Check <code>GET</code> and <code>HEAD /new-nonce</code>; verify expected status and a fresh
   <code>Replay-Nonce</code> header.</li>
 <li>[ ] Check representative responses for <code>Cache-Control: no-store</code>.</li>
+<li>[ ] Check problem JSON, fresh nonces and security headers on 404, 405 and
+  malformed requests. Verify that Docker reports healthy on the configured port.</li>
 <li>[ ] Check <code>/livez</code> and <code>/readyz</code>; confirm they do not disclose secrets,
   credentials, stack traces, or unnecessary internal details.</li>
 <li>[ ] Review whether <code>/docs</code>, <code>/redoc</code>, and <code>/openapi.json</code> should be exposed in
@@ -974,6 +997,10 @@ date, tester, result, and sanitized evidence for each check.</p>
   repeat challenge completion, and repeat certificate revocation.</li>
 <li>[ ] Verify malformed CSR and CSR identifiers that do not match the order are
   rejected before signing.</li>
+<li>[ ] Check that the CSR suite covers forbidden CA usages, non-DNS SANs, missing
+  SAN and mismatched CN. Confirm the CA inventory is unchanged on rejection.</li>
+<li>[ ] Verify challenge polling leaves state unchanged and a failed authorization
+  stays invalid after subsequent acknowledgements, including another type.</li>
 <li>[ ] Verify disallowed domains and wildcard handling match <code>TIKRA_ALLOWED_DOMAINS</code>.</li>
 <li>[ ] With the test CA, complete one successful issuance and download flow, then
   confirm the certificate SANs match the authorized order.</li>
@@ -1001,6 +1028,19 @@ date, tester, result, and sanitized evidence for each check.</p>
   explicitly implemented and documented. The presence of an ACME <code>rateLimited</code>
   error type alone does not demonstrate that a limiter is configured.</li>
 <li>[ ] Do not run DoS or high-volume load tests as part of this checklist.</li>
+</ul>
+<h3 id="8-review-credentials-before-release">8. Review credentials before release<a class="headerlink" href="#8-review-credentials-before-release" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] Scan the candidate tree and all local refs, including tool checkpoints.
+  Review individual matches in tests and examples without printing secrets.</li>
+<li>[ ] Rotate exposed EAB keys and RouterOS passwords everywhere they were used.
+  Restart instances using environment variables and verify profile reloads for
+  file-backed configurations. Review accounts registered during the exposure:
+  rotating an EAB secret does not invalidate existing account keys.</li>
+<li>[ ] Check backups, clones and CI artifacts. Record the owner and evidence of
+  rotation separately from repository cleanup. Verify Git integrity after cleanup.</li>
+<li>[ ] Check for legacy private or symmetric account keys in existing databases
+  and backups. Retire affected credentials and re-enroll with fresh keys.</li>
 </ul>
 <h2 id="release-checklist">Release checklist<a class="headerlink" href="#release-checklist" title="Permanent link">&para;</a></h2>
 <p>Complete this checklist for each release candidate. Mark every item <strong>Pass</strong>,

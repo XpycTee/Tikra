@@ -656,6 +656,41 @@
 <td>Comma-separated IP addresses or CIDR networks of trusted reverse proxies. Tikra ignores forwarded client addresses from other sources</td>
 </tr>
 <tr>
+<td><code>TIKRA_RATE_LIMIT_WINDOW_SECONDS</code></td>
+<td><code>60</code></td>
+<td>Fixed rate-limit window size in seconds</td>
+</tr>
+<tr>
+<td><code>TIKRA_RATE_LIMIT_IP_GLOBAL</code></td>
+<td><code>120</code></td>
+<td>Maximum ACME JWS requests per IP in each window</td>
+</tr>
+<tr>
+<td><code>TIKRA_RATE_LIMIT_ACCOUNT_GLOBAL</code></td>
+<td><code>120</code></td>
+<td>Maximum authenticated ACME requests per account in each window</td>
+</tr>
+<tr>
+<td><code>TIKRA_RATE_LIMIT_IP_MUTATING</code></td>
+<td><code>10</code></td>
+<td>Per-IP limit for account/order creation, key change, and finalize requests</td>
+</tr>
+<tr>
+<td><code>TIKRA_RATE_LIMIT_ACCOUNT_MUTATING</code></td>
+<td><code>10</code></td>
+<td>Per-account limit for order creation, key change, and finalize requests</td>
+</tr>
+<tr>
+<td><code>TIKRA_RATE_LIMIT_IP_SENSITIVE</code></td>
+<td><code>30</code></td>
+<td>Per-IP limit for challenge and revocation requests</td>
+</tr>
+<tr>
+<td><code>TIKRA_RATE_LIMIT_ACCOUNT_SENSITIVE</code></td>
+<td><code>30</code></td>
+<td>Per-account limit for challenge and account-key revocation requests</td>
+</tr>
+<tr>
 <td><code>TIKRA_DATA_DIR</code></td>
 <td><code>/data</code></td>
 <td>Writable directory that contains <code>tikra.db</code></td>
@@ -688,7 +723,7 @@
 <tr>
 <td><code>TIKRA_EAB_CONFIG_PATH</code></td>
 <td><code>/config/eab.yml</code></td>
-<td>Optional multi-profile EAB YAML path. The file is required when the path is explicitly configured. The file is reloaded when its modification time or size changes. See <a href="#external-account-binding-profiles">External Account Binding profiles</a></td>
+<td>Optional multi-profile EAB YAML path. The file is required when the path is explicitly configured. Tikra detects file replacement, modification time and size changes. See <a href="#external-account-binding-profiles">External Account Binding profiles</a></td>
 </tr>
 <tr>
 <td><code>TIKRA_EAB_KID</code></td>
@@ -704,6 +739,11 @@
 <td><code>TIKRA_DEBUG</code></td>
 <td><code>false</code></td>
 <td>Selects the in-memory test CA instead of RouterOS</td>
+</tr>
+<tr>
+<td><code>TIKRA_DOCS_ENABLED</code></td>
+<td><code>false</code></td>
+<td>Publishes Swagger UI (<code>/docs</code>), ReDoc (<code>/redoc</code>) and <code>/openapi.json</code> without authentication. Disabled by default even in debug mode. The UIs load external assets from jsDelivr, FastAPI and Google Fonts</td>
 </tr>
 <tr>
 <td><code>TIKRA_CA_PROVIDER</code></td>
@@ -759,12 +799,27 @@ for example <code>0.0.0.0</code>, <code>::</code>, <code>[::]</code>,
 <code>127.0.0.1,172.16.43.2,[fd00:16:43::2]</code>. Tikra rejects hostnames, CIDR
 networks, and scoped IPv6 addresses. The plain <code>uvicorn</code> CLI with <code>--host</code> still binds
 only one address. Use <code>python -m tikra</code> for configured multi-address listeners.</p>
+<p>The Docker health check requests <code>/livez</code> on <code>TIKRA_LISTEN_PORT</code>. It tries the
+configured addresses in order, using <code>127.0.0.1</code> for <code>0.0.0.0</code> and <code>::1</code> for
+<code>::</code>. A single HTTP 200 response passes the check. The image entrypoint sets
+<code>umask 077</code> for new files. Review existing volume permissions on upgrade and
+restrict the data directory and backups to the service account.</p>
 <p>When Tikra is behind a reverse proxy, set <code>TIKRA_PROXY_TRUSTED_HOSTS</code> to the
 proxy's source IP address or network (for example, <code>172.20.0.0/16</code> for a
 dedicated Docker network). Tikra then uses the proxy's <code>X-Forwarded-For</code> and
 <code>X-Forwarded-Proto</code> headers, so <code>request.client.host</code> reflects the original
 client. Do not trust all addresses. Configure only networks from which your
 reverse proxy connects.</p>
+<p>ACME JWS requests use fixed-window rate limits stored in SQLite, shared by
+workers using the same database. All JWS requests have per-IP and (after account
+authentication) per-account limits. Account/order creation, key changes, and
+finalization also have the stricter <code>mutating</code> limits; challenges and
+revocations use the <code>sensitive</code> limits. A request consumes each applicable
+bucket once. Account limits apply after signature verification. Exceeding any limit returns ACME
+<code>rateLimited</code> (HTTP 429) with <code>Retry-After</code>. Every setting must be a positive
+integer. The global limits include normal polling, so raise them if a legitimate
+ACME client workload needs more requests. IP limits use the client address
+resolved by the trusted-proxy configuration above.</p>
 <p>In production behind a reverse proxy, set <code>TIKRA_BASE_URL</code> to the public
 <code>https://</code> URL, even if the proxy connects to Tikra over HTTP. Do not expose an
 HTTP listener for the ACME hostname. If the proxy must accept HTTP on that
@@ -811,10 +866,10 @@ reloads the TLS context without a server restart. If renewal fails while the
 existing certificate is still valid, Tikra keeps serving it and tries again
 later. If no valid certificate exists and issuance fails, Tikra stops startup
 with an error.</p>
-<p>RouterOS certificate conflict handling still applies. Tikra revokes a previous
-Tikra certificate with the same common name before it re-issues. If a
-certificate not created by Tikra conflicts, issuance fails with an actionable
-error.</p>
+<p>If RouterOS reports a duplicate common name, Tikra applies the
+<a href="../routeros/">certificate conflict policy</a>. Automatic CSRs omit the common
+name for hostnames longer than 64 characters. Direct HTTPS uses ECDHE with
+AES-GCM or ChaCha20 for TLS 1.2 and the platform defaults for TLS 1.3.</p>
 <p>The HTTP listener remains available alongside HTTPS. You decide whether to
 publish only the HTTPS port or block the HTTP port at the firewall. Tikra does
 not redirect HTTP requests to HTTPS.</p>
@@ -822,7 +877,9 @@ not redirect HTTP requests to HTTPS.</p>
 <p class="admonition-title">Important</p>
 <p>When <code>TIKRA_SKIP_VALIDATION=true</code>, Tikra automatically requires EAB and keeps domain allowlisting active. Use skip-validation mode only for trusted testing.</p>
 </div>
-<p>Keep <code>.env</code> out of source control. Git ignores it and <code>config/eab.yml</code>, and the files may contain EAB secrets.</p>
+<p>Keep <code>.env</code>, its backups and <code>config/eab.yml</code> out of source control and build
+contexts. Restrict them to the service account (mode <code>0600</code>). Keep the proxy
+backend on an internal network and publish only the required listener ports.</p>
 <h2 id="external-account-binding-profiles">External Account Binding profiles<a class="headerlink" href="#external-account-binding-profiles" title="Permanent link">&para;</a></h2>
 <p>EAB has three modes:</p>
 <ol>
@@ -861,9 +918,11 @@ with a base64url-encoded secret, and mount it into the container:</p>
 </ul>
 <p>The YAML file is validated strictly at startup: unknown keys, duplicate keys,
 duplicate <code>kid</code> values, an empty <code>profiles</code> list, invalid base64url keys, and
-invalid domain patterns are errors. The file is watched for modification-time
-or size changes on <code>newAccount</code>, <code>newOrder</code>, and <code>finalize</code> requests without a
-restart. A valid change replaces the active profiles. An invalid reload keeps
+invalid domain patterns are errors. Tikra checks the file inode, modification
+time and size on <code>newAccount</code>, <code>newOrder</code>, and <code>finalize</code> requests. In Docker,
+mount the containing directory so the service sees atomic file replacements.
+File sharing can delay visibility. Confirm <code>auth.eab.config_reloaded</code> on every
+instance before relying on profile removal. An invalid reload keeps
 the last valid profiles and logs an error. Deleting the file removes all
 profiles until it is recreated.</p>
 <p>Account and order behavior:</p>

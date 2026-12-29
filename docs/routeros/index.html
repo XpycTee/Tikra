@@ -404,6 +404,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#recovery-after-an-interrupted-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recovery after an interrupted operation
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -530,6 +541,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#recovery-after-an-interrupted-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recovery after an interrupted operation
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -634,14 +656,29 @@ to 32 KiB per request. RouterOS retains issued certificates in its certificate
 store, including revoked certificates. Tikra removes only its temporary CSR and
 exported files. Tikra does not delete certificates from RouterOS, so revocation
 keeps working for certificates that RouterOS reports as in use.</p>
-<p>RouterOS rejects a signing request when its certificate store already has a
-valid certificate with the same common name. Before it retries, Tikra revokes
+<p>Some RouterOS configurations reject a request when a valid certificate has the
+same common name. If RouterOS reports this conflict, Tikra revokes
 only certificates it created itself: names matching its <code>tikra-</code> certificate
 prefix with the same common name. Certificates created by RouterOS's own ACME client or
 managed manually are never revoked automatically. If a conflicting certificate
 does not belong to Tikra, issuance fails with the ACME error
-<code>rejectedIdentifier</code>. The problem detail lists the conflicting certificate names
-so an operator can remove or revoke the certificate manually.</p>
+<code>rejectedIdentifier</code>. Inspect the CA inventory locally to identify the conflict.</p>
+<h2 id="recovery-after-an-interrupted-operation">Recovery after an interrupted operation<a class="headerlink" href="#recovery-after-an-interrupted-operation" title="Permanent link">&para;</a></h2>
+<p>Tikra verifies the signature of the new certificate against the configured CA.
+If validation, renaming or file cleanup fails, Tikra attempts to revoke the new
+certificate only when exactly one new entry matches the CSR subject, public key
+and issuer signature. If attribution is uncertain or revocation fails, look for
+<code>ca.certificate.reconciliation_required</code>. Correlate the issuance ID and time
+with the request logs and the CA inventory. Verify ownership and the certificate
+fingerprint before manually revoking any unexpected issuance. A common name
+alone does not identify a certificate. Check <code>ca.file.cleanup_failed</code> separately
+for temporary files that need removal.</p>
+<p>If Tikra stops during a revocation, <code>orders.revocation_started_at</code> can remain
+set. A concurrent caller receiving <code>alreadyRevoked</code> should verify the outcome
+of the first request. For recovery, stop writers, back up SQLite, and reconcile
+the exact leaf with the CA. Record the confirmed revocation in <code>revoked_at</code> or
+clear the reservation and retry if the leaf is still active. Clear the
+reservation only after confirming the outcome.</p>
 
 
 

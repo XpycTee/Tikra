@@ -1,0 +1,1166 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Automated and manual security testing guidance for Tikra, including staging checks and release criteria.">
+      
+      
+        <meta name="author" content="XpycTee">
+      
+      
+        <link rel="canonical" href="https://xpyctee.github.io/Tikra/docs/security-testing/">
+      
+      
+        <link rel="prev" href="../acme/">
+      
+      
+        <link rel="next" href="../faq/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Security Testing and Release Checklist - Tikra</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=IBM+Plex+Sans:300,300i,400,400i,700,700i%7CIBM+Plex+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"IBM Plex Sans";--md-code-font:"IBM Plex Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/tokens.css">
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+  
+  
+  
+  
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Tikra">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Security Testing and Release Checklist - Tikra">
+  <meta property="og:description" content="Automated and manual security testing guidance for Tikra, including staging checks and release criteria.">
+  <meta property="og:url" content="https://xpyctee.github.io/Tikra/docs/security-testing/">
+  
+  <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta property="og:image:alt" content="Security Testing and Release Checklist - Tikra">
+  
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Security Testing and Release Checklist - Tikra">
+  <meta name="twitter:description" content="Automated and manual security testing guidance for Tikra, including staging checks and release criteria.">
+  
+  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta name="twitter:image:alt" content="Security Testing and Release Checklist - Tikra">
+  
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {"@type": "ListItem", "position": 1, "name": "Tikra", "item": "https://xpyctee.github.io/Tikra/"},
+      {"@type": "ListItem", "position": 2, "name": "Documentation", "item": "https://xpyctee.github.io/Tikra/docs/"}
+      ,
+      {"@type": "ListItem", "position": 3, "name": "Security Testing and Release Checklist", "item": "https://xpyctee.github.io/Tikra/docs/security-testing/"}
+      
+    ]
+  }
+  </script>
+  
+
+  </head>
+  
+  
+    
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="black" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#security-testing-and-release-checklist" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      <header class="md-header site-head">
+  <nav class="container nav" aria-label="Main navigation">
+    <a class="brand" href="/Tikra/" aria-label="Tikra home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>
+      </span>
+      <span class="brand-word">TIKRA</span>
+    </a>
+    <button class="menu" id="site-menu" type="button" aria-label="Toggle navigation" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="nav-right">
+      <div class="nav-links" id="site-nav-links">
+        <a href="/Tikra/#features">Features</a>
+        <a href="/Tikra/#clients">Clients</a>
+        <a href="/Tikra/#architecture">How it works</a>
+        <a href="/Tikra/#deploy">Deploy</a>
+        <a href="/Tikra/#faq">FAQ</a>
+        <a href="/Tikra/docs/" aria-current="page">Docs</a>
+        <a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a>
+        <label class="nav-drawer" for="__drawer">Documentation sections</label>
+        
+          
+          
+            <label class="nav-search" for="__search" aria-label="Search" title="Search">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+            </label>
+          
+        
+      </div>
+      
+        
+        
+          <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+        
+      
+    </div>
+  </nav>
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Tikra" class="md-nav__button md-logo" aria-label="Tikra" data-md-component="logo">
+      
+  <img src="../assets/favicon.svg" alt="logo">
+
+    </a>
+    Tikra
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/XpycTee/Tikra" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    XpycTee/Tikra
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../routeros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RouterOS CA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ACME flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security testing
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#scope-and-safety" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope and safety
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#automated-checks-on-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automated checks on pull requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#manual-staging-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manual staging checks
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Manual staging checks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-confirm-the-test-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Confirm the test environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-check-exposed-http-behavior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Check exposed HTTP behavior
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-check-tls-and-deployment-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Check TLS and deployment configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-check-acme-authentication-and-replay-protection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Check ACME authentication and replay protection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-check-account-isolation-and-acme-business-logic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Check account isolation and ACME business logic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-run-limited-dast-only-when-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Run limited DAST only when needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-check-races-and-rate-limits-when-applicable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Check races and rate limits when applicable
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#release-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Release checklist
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Release checklist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#release-decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Release decision
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reporting-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reporting findings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#scope-and-safety" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope and safety
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#automated-checks-on-pull-requests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Automated checks on pull requests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#manual-staging-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manual staging checks
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Manual staging checks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-confirm-the-test-environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Confirm the test environment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-check-exposed-http-behavior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Check exposed HTTP behavior
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-check-tls-and-deployment-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Check TLS and deployment configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-check-acme-authentication-and-replay-protection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Check ACME authentication and replay protection
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-check-account-isolation-and-acme-business-logic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Check account isolation and ACME business logic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-run-limited-dast-only-when-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Run limited DAST only when needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-check-races-and-rate-limits-when-applicable" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Check races and rate limits when applicable
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#release-checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Release checklist
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Release checklist">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#release-decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Release decision
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reporting-findings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reporting findings
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/XpycTee/Tikra/edit/main/docs/security-testing.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="security-testing-and-release-checklist">Security testing and release checklist<a class="headerlink" href="#security-testing-and-release-checklist" title="Permanent link">&para;</a></h1>
+<p>This guide describes the security checks used for Tikra changes and releases. It
+separates checks that run automatically in GitHub Actions from manual checks that
+need a running service and a reviewer.</p>
+<h2 id="scope-and-safety">Scope and safety<a class="headerlink" href="#scope-and-safety" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Run active tests only against a Tikra instance that you own or are authorized
+  to test.</li>
+<li>Use a separate staging environment with a test database, test account keys,
+  controlled DNS records, and <code>DummyCAProvider</code> where possible.</li>
+<li>Never use production CA credentials, real EAB secrets, or production customer
+  accounts in CI or security tests.</li>
+<li>Do not run destructive scans, password attacks, unrestricted fuzzing, or DoS
+  tests against production.</li>
+<li>Agree on target, time window, request rate, stop conditions, and reporting
+  contacts before testing a shared staging environment.</li>
+<li>Redact JWS payloads, account keys, EAB material, certificates, and personal
+  data from logs and reports.</li>
+</ul>
+<h2 id="automated-checks-on-pull-requests">Automated checks on pull requests<a class="headerlink" href="#automated-checks-on-pull-requests" title="Permanent link">&para;</a></h2>
+<p>The <code>Tests</code> workflow runs these checks:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Purpose</th>
+<th>What it does not prove</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pytest</code></td>
+<td>Exercises application behavior and security regression cases, including JWS, nonce, EAB, ownership, CSR, domain policy, and ACME state transitions.</td>
+<td>It does not replace testing against the built container or a real deployment.</td>
+</tr>
+<tr>
+<td><code>pip-audit</code></td>
+<td>Finds known advisories affecting pinned/runtime Python dependencies.</td>
+<td>No finding does not mean a dependency has no unknown vulnerabilities.</td>
+</tr>
+<tr>
+<td>Bandit</td>
+<td>Reports selected high-confidence, high-severity Python findings.</td>
+<td>It is not a full security review; findings outside configured thresholds still need review when relevant.</td>
+</tr>
+<tr>
+<td>Gitleaks</td>
+<td>Scans repository changes for likely secrets.</td>
+<td>It cannot confirm that an exposed credential was rotated. Rotate any confirmed leaked secret.</td>
+</tr>
+<tr>
+<td>Spectral</td>
+<td>Lints the generated FastAPI OpenAPI document against the configured Spectral ruleset.</td>
+<td>Tikra's ACME protocol contract is not fully represented by OpenAPI. This does not test JWS, nonce, ownership, or ACME state behavior.</td>
+</tr>
+<tr>
+<td>Container smoke job</td>
+<td>Builds the Docker image, starts an isolated debug instance, and checks health, directory, nonce headers, and invalid-nonce rejection over HTTP.</td>
+<td>It is a smoke test, not a full DAST scan or production configuration test.</td>
+</tr>
+</tbody>
+</table>
+<p>The ACME directory is served at <code>/directory</code>; it is distinct from FastAPI's
+<code>/openapi.json</code>. Review both when endpoint behavior or published documentation
+changes. OpenAPI output is generated during CI and should not be treated as the
+complete ACME specification.</p>
+<h2 id="manual-staging-checks">Manual staging checks<a class="headerlink" href="#manual-staging-checks" title="Permanent link">&para;</a></h2>
+<p>Run these checks against a dedicated staging instance. Record the build/version,
+date, tester, result, and sanitized evidence for each check.</p>
+<h3 id="1-confirm-the-test-environment">1. Confirm the test environment<a class="headerlink" href="#1-confirm-the-test-environment" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] Confirm the target hostname/IP is in scope and resolves to the staging
+  instance.</li>
+<li>[ ] Confirm staging uses a separate database and test credentials.</li>
+<li>[ ] Confirm the CA provider is a test provider, or that RouterOS is a dedicated
+  test CA with no production impact.</li>
+<li>[ ] Confirm DNS challenge records are controlled by the test team.</li>
+<li>[ ] Confirm validation skipping is disabled unless that specific mode is under
+  test and EAB is configured as required.</li>
+<li>[ ] Confirm request limits, test window, and stop contact.</li>
+</ul>
+<h3 id="2-check-exposed-http-behavior">2. Check exposed HTTP behavior<a class="headerlink" href="#2-check-exposed-http-behavior" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] Fetch <code>/directory</code>; verify endpoint URLs use the configured public scheme,
+  host, port, and base path.</li>
+<li>[ ] Check <code>GET</code> and <code>HEAD /new-nonce</code>; verify expected status and a fresh
+  <code>Replay-Nonce</code> header.</li>
+<li>[ ] Check representative responses for <code>Cache-Control: no-store</code>.</li>
+<li>[ ] Check <code>/livez</code> and <code>/readyz</code>; confirm they do not disclose secrets,
+  credentials, stack traces, or unnecessary internal details.</li>
+<li>[ ] Review whether <code>/docs</code>, <code>/redoc</code>, and <code>/openapi.json</code> should be exposed in
+  the target deployment. Confirm the observed behavior matches deployment policy.</li>
+<li>[ ] Confirm only intended listener ports are reachable from the test network.</li>
+</ul>
+<h3 id="3-check-tls-and-deployment-configuration">3. Check TLS and deployment configuration<a class="headerlink" href="#3-check-tls-and-deployment-configuration" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] If the deployment uses direct HTTPS, verify the certificate, hostname,
+  validity, and supported TLS configuration with an approved TLS checker such as
+  <code>testssl.sh</code> or <code>sslyze</code>.</li>
+<li>[ ] If TLS terminates at a reverse proxy, verify the public endpoint uses HTTPS
+  and that proxy trust settings do not trust untrusted clients.</li>
+<li>[ ] Check that database files, EAB configuration, private keys, and RouterOS
+  credentials are not exposed through HTTP, image contents, or logs.</li>
+<li>[ ] Confirm RouterOS REST uses HTTPS where available and its dedicated test
+  credentials have only the required permissions.</li>
+</ul>
+<h3 id="4-check-acme-authentication-and-replay-protection">4. Check ACME authentication and replay protection<a class="headerlink" href="#4-check-acme-authentication-and-replay-protection" title="Permanent link">&para;</a></h3>
+<p>Using test accounts and a proxy such as Burp Suite or OWASP ZAP in manual mode:</p>
+<ul>
+<li>[ ] Send a request with an invalid signature; expect an ACME error and no
+  unintended state change.</li>
+<li>[ ] Change the protected JWS <code>url</code> to another endpoint; expect rejection.</li>
+<li>[ ] Reuse a consumed nonce; expect <code>badNonce</code> and no unintended state change.</li>
+<li>[ ] Send malformed protected headers and invalid <code>kid</code>/<code>jwk</code> combinations;
+  expect protocol errors rather than an unhandled server error.</li>
+<li>[ ] If EAB is enabled, verify missing, wrong-key, wrong-<code>kid</code>, and tampered EAB
+  bindings are rejected.</li>
+<li>[ ] Do not use JWT-specific tooling as a substitute for ACME JWS/JWK checks.</li>
+</ul>
+<h3 id="5-check-account-isolation-and-acme-business-logic">5. Check account isolation and ACME business logic<a class="headerlink" href="#5-check-account-isolation-and-acme-business-logic" title="Permanent link">&para;</a></h3>
+<p>Create two accounts, A and B, and create resources owned by A:</p>
+<ul>
+<li>[ ] Authenticate as B and try to read A's order and authorization.</li>
+<li>[ ] Authenticate as B and try to submit A's challenge, finalize A's order,
+  download A's certificate, or revoke it where the protocol permits the attempt.</li>
+<li>[ ] Confirm foreign resources are not disclosed or changed. Record expected
+  ACME problem type and status, not only the status code.</li>
+<li>[ ] Try invalid operation order: finalize before authorization is valid,
+  repeat challenge completion, and repeat certificate revocation.</li>
+<li>[ ] Verify malformed CSR and CSR identifiers that do not match the order are
+  rejected before signing.</li>
+<li>[ ] Verify disallowed domains and wildcard handling match <code>TIKRA_ALLOWED_DOMAINS</code>.</li>
+<li>[ ] With the test CA, complete one successful issuance and download flow, then
+  confirm the certificate SANs match the authorized order.</li>
+</ul>
+<p>Do not attempt to revoke or replace production certificates during testing.</p>
+<h3 id="6-run-limited-dast-only-when-needed">6. Run limited DAST only when needed<a class="headerlink" href="#6-run-limited-dast-only-when-needed" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] Run ZAP baseline/API checks against the staging URL with an explicit target
+  scope and a low request rate.</li>
+<li>[ ] Run Nuclei only with reviewed, relevant templates. Exclude destructive,
+  denial-of-service, and out-of-scope templates.</li>
+<li>[ ] Treat scanner output as a lead. Confirm each report manually with a
+  reproducible request and response before calling it a vulnerability.</li>
+<li>[ ] Avoid broad content discovery and active fuzzing unless separately
+  approved, rate-limited, and isolated from production dependencies.</li>
+</ul>
+<h3 id="7-check-races-and-rate-limits-when-applicable">7. Check races and rate limits when applicable<a class="headerlink" href="#7-check-races-and-rate-limits-when-applicable" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] If a release changes nonce consumption, challenge validation, finalization,
+  revocation, or database writes, exercise duplicate and concurrent requests on
+  staging with a small, agreed request count.</li>
+<li>[ ] Confirm resource state remains consistent and duplicate operations do not
+  cause duplicate issuance or unintended side effects.</li>
+<li>[ ] Only test for <code>429 Too Many Requests</code> where a rate-limit policy is
+  explicitly implemented and documented. The presence of an ACME <code>rateLimited</code>
+  error type alone does not demonstrate that a limiter is configured.</li>
+<li>[ ] Do not run DoS or high-volume load tests as part of this checklist.</li>
+</ul>
+<h2 id="release-checklist">Release checklist<a class="headerlink" href="#release-checklist" title="Permanent link">&para;</a></h2>
+<p>Complete this checklist for each release candidate. Mark every item <strong>Pass</strong>,
+<strong>Fail</strong>, or <strong>N/A</strong>; explain every N/A. A release owner records the final
+decision.</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Check</th>
+<th>Evidence / owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>[ ]</td>
+<td>Full <code>pytest</code> suite passes on the release candidate.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td><code>pip-audit</code> completes with no unresolved critical/high dependency advisory, or an approved exception is documented.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>Bandit completes; relevant findings are reviewed and any accepted exceptions are documented.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>Gitleaks reports no unhandled secret. Any confirmed exposed secret has been revoked/rotated.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>OpenAPI generation and Spectral validation pass; ACME <code>/directory</code> changes are reviewed separately.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>Container build and HTTP smoke job pass.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>Manual staging checks are complete for the changed security-sensitive areas.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>Cross-account isolation, JWS URL binding, nonce single-use, and relevant EAB behavior are covered by tests or documented manual evidence.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>TLS, listener exposure, and runtime secrets match deployment policy.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>No confirmed unresolved critical or high security finding remains.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>Every accepted medium/low finding has a documented owner, rationale, and target date.</td>
+<td></td>
+</tr>
+<tr>
+<td>[ ]</td>
+<td>Test artifacts and reports are sanitized; no production secrets or customer data are attached.</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="release-decision">Release decision<a class="headerlink" href="#release-decision" title="Permanent link">&para;</a></h3>
+<p><strong>Stop the release</strong> if a security regression test fails, a secret is exposed and
+not rotated, a critical/high finding is confirmed and unresolved, or testing
+shows an ACME authentication/replay bypass or cross-account data access.</p>
+<p>Medium and low findings may be accepted only when the risk, owner, and fix date
+are recorded. Retest every fix with the original reproduction and add a
+regression test where practical.</p>
+<h2 id="reporting-findings">Reporting findings<a class="headerlink" href="#reporting-findings" title="Permanent link">&para;</a></h2>
+<p>For each confirmed issue, record:</p>
+<ul>
+<li>affected version, endpoint, and deployment mode;</li>
+<li>prerequisites and a minimal sanitized reproduction;</li>
+<li>expected and actual behavior, including ACME problem type and HTTP status;</li>
+<li>impact and severity with the reasoning used;</li>
+<li>evidence with tokens, keys, personal data, and certificate material redacted;</li>
+<li>remediation owner, target date, and retest result.</li>
+</ul>
+<p>Immediately notify the release/security owner about a confirmed critical issue.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="site-foot">
+  <div class="container footer-inner">
+    <a class="brand brand--foot" href="/Tikra/" aria-label="Tikra home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg>
+      </span>
+      <span class="brand-word">TIKRA</span>
+    </a>
+    <p class="footer-line">Open-source ACME Registration Authority. MIT License. © <span id="year"></span>. Built with <a href="https://www.mkdocs.org/" target="_blank" rel="noreferrer">MkDocs</a> and <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noreferrer">Material for MkDocs</a>.</p>
+    <div class="footer-links">
+      <a href="/Tikra/docs/">Docs</a>
+      <a href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">GitHub</a>
+      <a href="https://github.com/XpycTee/Tikra/issues" target="_blank" rel="noreferrer">Issues</a>
+      <a href="https://github.com/XpycTee/Tikra/releases" target="_blank" rel="noreferrer">Releases</a>
+      <a href="https://github.com/XpycTee" target="_blank" rel="noreferrer">Author</a>
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "content.action.edit", "content.code.copy", "search.suggest", "search.highlight", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../javascripts/chrome.js"></script>
+      
+    
+  </body>
+</html>

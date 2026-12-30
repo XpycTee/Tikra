@@ -6,8 +6,8 @@ description: Documentation for Tikra, a self-hosted ACME v2 server that signs ce
 # Tikra
 
 Tikra is a lightweight, self-hosted ACME v2 Registration Authority (RA) built
-with FastAPI. It lets standard ACME clients such as certbot, acme.sh, lego, and
-RouterOS's built-in `/certificate/add-acme` obtain certificates signed through
+with FastAPI. It lets ACME clients configured with a custom directory URL obtain
+certificates signed through
 your own MikroTik RouterOS certificate authority. It implements the core ACME v2
 flow for account registration, orders, authorizations, challenge validation, CSR
 finalization, certificate download, and account key rollover.
@@ -21,33 +21,29 @@ finalization, certificate download, and account key rollover.
 
 ## Supported ACME clients
 
-Tikra implements ACME v2 (RFC 8555) and works with standard clients that accept
-a custom ACME directory URL. Configure the client with
-`http://acme.service.lan:8000/directory` (or your HTTPS URL) and make sure the
-client trusts the issuing RouterOS CA where it validates the certificate chain.
+Tikra implements ACME v2 (RFC 8555). Configure a client to use your directory,
+for example `https://acme.example.com/directory`, and check that it supports the
+challenge and EAB settings you choose.
 
-- **RouterOS** — built-in `/certificate/add-acme` with `directory-url`. Requires
-  RouterOS 7.23 or later; see the [MikroTik container](install.md#mikrotik-container)
-  guide for a tested configuration.
-- **certbot** — `certbot certonly --server http://acme.service.lan:8000/directory ...`.
-  Use a DNS plugin for wildcard certificates.
-- **acme.sh** — `acme.sh --issue --server http://acme.service.lan:8000/directory ...`.
-- **lego** — `lego --server http://acme.service.lan:8000/directory ... run`.
+**Tested by the maintainer:** MikroTik RouterOS, Caddy, acme.sh, Proxmox VE,
+and Posh-ACME. **Unverified:** Certbot, lego, Traefik, and win-acme. An
+unverified client may work, but its integration has not been confirmed. See
+[Client integrations](integrations/index.md) for setup and testing guidance.
 
-The ACME protocol does not replace PKI trust: certificates issued by Tikra are
-only trusted by systems that trust your RouterOS signing CA. `http-01` and
-`tls-alpn-01` also require the client's server to be reachable by Tikra on
-port 80 or port 443, respectively.
+Certificates are trusted only by systems that trust your RouterOS signing CA.
+For challenge requirements, see [Validation modes](acme.md#validation-modes).
 
 ## Architecture
 
 <picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/architecture-mobile-dark.svg">
+  <source media="(max-width: 600px)" srcset="assets/architecture-mobile-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg">
   <img src="assets/architecture-light.svg" width="760" alt="Tikra architecture: an ACME client sends ACME v2 requests to Tikra, which validates challenges and signs certificates through the RouterOS CA">
 </picture>
 
-An ACME client (RouterOS, certbot, acme.sh, or lego) talks to Tikra's ACME v2
+An ACME client talks to Tikra's ACME v2
 endpoints. Tikra validates the `http-01`, `tls-alpn-01`, or `dns-01` challenge and forwards the
 validated CSR to RouterOS over REST for signing with the configured CA. The
 client then downloads the issued certificate chain from Tikra.
@@ -58,4 +54,4 @@ client then downloads the issued certificate chain from Tikra.
 - [Configuration](configuration.md) — environment variables, direct HTTPS, EAB, and logging
 - [RouterOS CA provider](routeros.md) — preparing RouterOS and the REST user
 - [ACME flow](acme.md) — endpoints, health checks, and validation modes
-- [FAQ](faq.md) — common questions and project stability
+- [FAQ](faq.md) — deployment and operation questions

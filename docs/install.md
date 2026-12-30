@@ -8,18 +8,19 @@ description: Install Tikra with Docker, Docker Compose, or as a MikroTik RouterO
 ## Docker
 
 Replace the example domains, RouterOS URL, credentials, and CA name before
-starting the container.
+starting the container. The HTTP examples are for trusted networks; prefer HTTPS
+for RouterOS REST and protect credentials in your deployment configuration.
 
 ### With docker run
 
 ```bash
 docker run -d --name tikra \
-  -e TIKRA_BASE_URL=http://acme.service.lan:8000 \
-  -e TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local \
-  -e TIKRA_MIKROTIK_URL=http://192.168.88.1 \
+  -e TIKRA_BASE_URL=http://acme.example.com:8000 \
+  -e TIKRA_ALLOWED_DOMAINS=server.example.com \
+  -e TIKRA_MIKROTIK_URL=http://router.example.com \
   -e TIKRA_MIKROTIK_USER=acme-bot \
   -e TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET \
-  -e TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca \
+  -e TIKRA_MIKROTIK_SIGNING_CA_NAME=Tikra-CA \
   -p 8000:8000 \
   -v ./data:/data \
   ghcr.io/xpyctee/tikra:latest
@@ -33,12 +34,12 @@ services:
     image: ghcr.io/xpyctee/tikra:latest
     container_name: tikra
     environment:
-      - TIKRA_BASE_URL=http://acme.service.lan:8000
-      - TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local
-      - TIKRA_MIKROTIK_URL=http://192.168.88.1
+      - TIKRA_BASE_URL=http://acme.example.com:8000
+      - TIKRA_ALLOWED_DOMAINS=server.example.com
+      - TIKRA_MIKROTIK_URL=http://router.example.com
       - TIKRA_MIKROTIK_USER=acme-bot
       - TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET
-      - TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca
+      - TIKRA_MIKROTIK_SIGNING_CA_NAME=Tikra-CA
     ports:
       - "8000:8000"
     volumes:
@@ -95,7 +96,7 @@ Prerequisites:
 - the `container` package is installed and container mode is enabled in
   device-mode. RouterOS requires physical confirmation.
 - an external disk is attached as `disk1`. Do not use the built-in storage.
-- the RouterOS signing CA `acme-signing-ca` exists, and the RouterOS REST user
+- the RouterOS signing CA `Tikra-CA` exists, and the RouterOS REST user
   and group are prepared as described in
   [Preparing RouterOS](routeros.md#preparing-routeros).
 - the DNS name in `TIKRA_BASE_URL` resolves to the Tikra container.
@@ -117,7 +118,7 @@ ACME client requires a hostname in `directory-url`. It does not accept an IP
 literal:
 
 ```routeros
-/ip/dns/static/add name=acme.service.lan address=172.20.0.2
+/ip/dns/static/add name=acme.example.com address=172.20.0.2
 ```
 
 Allow LAN access to the container and container access to the router as your
@@ -127,7 +128,7 @@ firewall requires. If you want RouterOS to treat `docker-br` as a LAN interface:
 /interface/list/member/add list=LAN interface=docker-br
 ```
 
-If `acme.service.lan` must resolve to the router address instead, add a
+If `acme.example.com` must resolve to the router address instead, add a
 destination NAT rule for port `8000`. Make sure RouterOS clients can reach the
 container directly or through NAT:
 
@@ -148,7 +149,7 @@ RouterOS CA group needs the policies described in
 ```
 
 Make sure the RouterOS web service is enabled and reachable from
-`172.20.0.2`. Plain HTTP (`TIKRA_MIKROTIK_URL=http://192.168.88.1`) works, but
+`172.20.0.2`. Plain HTTP (`TIKRA_MIKROTIK_URL=http://router.example.com`) works, but
 it sends REST credentials unencrypted. For HTTPS, enable `www-ssl` with a valid
 certificate, set `TIKRA_MIKROTIK_URL=https://...`, and mount the issuing CA
 certificate into the container.
@@ -158,13 +159,13 @@ certificate into the container.
 Create the environment list and the persistent `/data` mount:
 
 ```routeros
-/container/envs/add list=tikra-env key=TIKRA_BASE_URL value="http://acme.service.lan:8000"
+/container/envs/add list=tikra-env key=TIKRA_BASE_URL value="http://acme.example.com:8000"
 /container/envs/add list=tikra-env key=TIKRA_DATA_DIR value="/data"
-/container/envs/add list=tikra-env key=TIKRA_ALLOWED_DOMAINS value="*.service.lan,*.home.lan,test.local"
-/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_URL value="http://192.168.88.1"
+/container/envs/add list=tikra-env key=TIKRA_ALLOWED_DOMAINS value="server.example.com"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_URL value="http://router.example.com"
 /container/envs/add list=tikra-env key=TIKRA_MIKROTIK_USER value="acme-bot"
 /container/envs/add list=tikra-env key=TIKRA_MIKROTIK_PASSWORD value="SUPER_SECRET"
-/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_SIGNING_CA_NAME value="acme-signing-ca"
+/container/envs/add list=tikra-env key=TIKRA_MIKROTIK_SIGNING_CA_NAME value="Tikra-CA"
 /container/mounts/add list=tikra-data src=disk1/tikra/data dst=/data
 ```
 
@@ -223,7 +224,7 @@ Check liveness, RouterOS readiness, and the ACME directory:
 ```routeros
 /tool/fetch url="http://172.20.0.2:8000/livez" output=user as-value
 /tool/fetch url="http://172.20.0.2:8000/readyz" output=user as-value
-/tool/fetch url="http://acme.service.lan:8000/directory" output=user as-value
+/tool/fetch url="http://acme.example.com:8000/directory" output=user as-value
 ```
 
 `/readyz` must return `{"status":"pass","checks":{"mikrotik":{"status":"pass"}}}`.
@@ -231,8 +232,8 @@ You can then configure the RouterOS ACME client:
 
 ```routeros
 /certificate/add-acme name=tikra-test \
-    directory-url="http://acme.service.lan:8000/directory" \
-    domain-names=test.service.lan
+    directory-url="http://acme.example.com:8000/directory" \
+    domain-names=server.example.com
 ```
 
 ### Data and updates
@@ -262,3 +263,22 @@ storage, add a read-only mount, and set `TIKRA_MIKROTIK_TLS_CA_FILE`:
 Then include `tikra-certs` in `mountlists` (`mountlists=tikra-data,tikra-certs`)
 and change `TIKRA_MIKROTIK_URL` to `https://...`. Do not use
 `TIKRA_MIKROTIK_TLS_VERIFY=false` outside a trusted test network.
+
+
+## Backup, restore, and upgrades
+
+Before upgrading, read the release notes and test the new version and restore
+procedure in an isolated environment. Stop all Tikra instances and other SQLite
+writers, then copy the entire data directory, including any `tikra.db-wal` and
+`tikra.db-shm` files if present. Do not copy a live SQLite database file on its
+own: WAL transactions may not yet be in the main file. Back up configuration and
+EAB profiles separately, and protect all backups and HTTPS private keys from
+unauthorized access. The RouterOS CA and its private key need their own secure
+RouterOS backup and recovery procedure.
+
+To restore, stop all Tikra instances, restore the consistent data directory and
+matching configuration from the same backup, check permissions, and start one
+instance. Verify `/readyz`, the directory, and a test issuance before resuming
+normal use. A database restore does not roll back RouterOS CA state; reconcile
+any issuance or revocation performed since the backup before relying on it.
+Keep the backup until recovery is verified.

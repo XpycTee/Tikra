@@ -57,3 +57,19 @@ Tests use temporary paths and databases. Do not run tests against
 
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 Do not open a public issue for a security problem.
+
+## Project layout
+
+- `tikra/main.py`: application setup, lifespan, middleware, and dependency state.
+- `tikra/api/`: ACME routes and JWS request dependencies.
+- `tikra/core/`: configuration, security, CSR validation, and ACME errors.
+- `tikra/db/`: SQLAlchemy models and async SQLite helpers.
+- `tikra/services/`: challenge checks and CA providers.
+- `tests/`: pytest suite; `example.env`: example configuration.
+- `Dockerfile`, `docker-compose.yml`, `.dockerignore`, and `docker-entrypoint.sh`: container build and startup.
+
+## README translations
+
+Keep `README.ru.md` aligned with `README.md` when changing features, commands,
+links, security guidance, or compatibility claims. English is authoritative if
+translations differ. Preserve the financial support text verbatim in both files.

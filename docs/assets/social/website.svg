@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="title desc"><title id="title">Tikra — website</title><desc id="desc">Certificate automation on your own terms.</desc><rect width="1200" height="630" fill="#0B131E"/><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" x="0" y="100" width="1200" height="300">
+  <title >Tikra — network shield, dark</title>
+  <desc >Self-Hosted ACME Server for MikroTik RouterOS. A checked shield sits at the center of a connected network.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="0" r="1.5" fill="#8B9BB4" />
+    </pattern>
+    <linearGradient id="fade" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="white" stop-opacity=".42" />
+      <stop offset="1" stop-color="white" stop-opacity=".08" />
+    </linearGradient>
+    <mask id="grid-fade"><rect x="690" y="12" width="490" height="276" fill="url(#fade)" /></mask>
+  </defs>
+  <rect width="1200" height="300" fill="#0B131E" />
+  <path d="M0 298H1200" stroke="#8B9BB4" opacity=".4" />
+  <g transform="translate(64 62) scale(2.36)">
+    <rect width="32" height="32" rx="8" fill="#42F5D7" />
+    <g transform="translate(4 4)" fill="none" stroke="#0B131E" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z" />
+      <path d="m8.5 12 2.2 2.2 4.8-5" />
+    </g>
+  </g>
+  <text x="158" y="125" fill="#F0F6FC" font-family="Space Grotesk, IBM Plex Sans, Arial, sans-serif" font-size="75.5" font-weight="700" letter-spacing="-2">Tikra</text>
+  <path d="M66 158H112" stroke="#42F5D7" stroke-width="3" />
+  <text x="66" y="198" fill="#F0F6FC" font-family="IBM Plex Sans, Arial, sans-serif" font-size="27.1" font-weight="600">Self-Hosted ACME Server</text>
+  <text x="66" y="233" fill="#C6D3E3" font-family="IBM Plex Sans, Arial, sans-serif" font-size="24.8">for MikroTik RouterOS</text>
+  <rect x="690" y="12" width="490" height="276" fill="url(#dots)" mask="url(#grid-fade)" />
+  <g fill="none" stroke="#8B9BB4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M690 150H749l46-48h77l45-40h100l40 40h99" />
+    <path d="M749 150l48 48h83l44 46h122l45-46h65" />
+    <path d="M797 102v96M872 102l20 18M956 150h58l43-48M924 182v62M1014 150l32 48h45" />
+  </g>
+  <g fill="#0B131E" stroke="#42F5D7" stroke-width="2.3">
+    <circle cx="749" cy="150" r="5" />
+    <circle cx="797" cy="102" r="5" />
+    <circle cx="797" cy="198" r="5" />
+    <circle cx="1017" cy="62" r="5" />
+    <circle cx="1057" cy="102" r="5" />
+    <circle cx="1046" cy="244" r="5" />
+    <circle cx="1091" cy="198" r="5" />
+  </g>
+  <circle cx="924" cy="150" r="48" fill="#0B131E" />
+  <g fill="none" stroke="#8B9BB4">
+    <circle cx="924" cy="150" r="47" stroke-width="1.5" />
+    <circle cx="924" cy="150" r="55" stroke-width="1" stroke-dasharray="3 7" opacity=".8" />
+  </g>
+  <g transform="translate(894 120) scale(2.5)" fill="none" stroke="#42F5D7" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z" />
+    <path d="m8.5 12 2.2 2.2 4.8-5" />
+  </g>
+</svg><path d="M66 438H1134" stroke="#1E2D3F"/><text x="66" y="493" fill="#42F5D7" font-family="IBM Plex Sans, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2">SELF-HOSTED ACME</text><text x="66" y="546" fill="#F0F6FC" font-family="IBM Plex Sans, Arial, sans-serif" font-size="30" font-weight="600">Certificate automation on your own terms.</text></svg>

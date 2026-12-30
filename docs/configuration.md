@@ -92,7 +92,7 @@ For a single-instance setup without a reverse proxy, set
 `TIKRA_LISTEN_PORT`. Set `TIKRA_BASE_URL` to the public HTTPS URL, for example:
 
 ```env
-TIKRA_BASE_URL=https://ra.example.test:8443
+TIKRA_BASE_URL=https://acme.example.com:8443
 TIKRA_HTTPS_ENABLED=true
 TIKRA_HTTPS_PORT=8443
 TIKRA_HTTPS_CERT_MODE=auto

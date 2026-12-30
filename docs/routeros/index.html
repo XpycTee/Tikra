@@ -77,14 +77,14 @@
   <meta property="og:description" content="Prepare RouterOS for Tikra: create the signing CA, configure a restricted REST user, and connect Tikra to the RouterOS REST API with this setup guide.">
   <meta property="og:url" content="https://xpyctee.github.io/Tikra/docs/routeros/">
   
-  <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta property="og:image" content="https://xpyctee.github.io/Tikra/docs/assets/social/documentation.png">
   <meta property="og:image:alt" content="RouterOS CA Setup for the ACME Server - Tikra">
   
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="RouterOS CA Setup for the ACME Server - Tikra">
   <meta name="twitter:description" content="Prepare RouterOS for Tikra: create the signing CA, configure a restricted REST user, and connect Tikra to the RouterOS REST API with this setup guide.">
   
-  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/docs/assets/social/documentation.png">
   <meta name="twitter:image:alt" content="RouterOS CA Setup for the ACME Server - Tikra">
   
   <script type="application/ld+json">
@@ -129,7 +129,7 @@
     </div>
     
     
-      <header class="md-header site-head">
+      <header class="md-header site-head" data-md-component="header">
   <nav class="container nav" aria-label="Main navigation">
     <a class="brand" href="/Tikra/" aria-label="Tikra home">
       <span class="brand-mark" aria-hidden="true">
@@ -405,6 +405,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#private-rest-ca-with-docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Private REST CA with Docker Compose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routeros-operations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RouterOS operations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#recovery-after-an-interrupted-operation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -446,6 +468,289 @@
   
 
       </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Client integrations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Client integrations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/routeros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RouterOS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/caddy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Caddy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/acme-sh/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    acme.sh
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/proxmox/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Proxmox VE
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/posh-acme/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Posh-ACME
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/certbot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Certbot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../integrations/lego/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    lego
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -542,6 +847,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#private-rest-ca-with-docker-compose" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Private REST CA with Docker Compose
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routeros-operations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RouterOS operations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#recovery-after-an-interrupted-operation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -589,36 +916,42 @@ Tikra rejects <code>TIKRA_CA_PROVIDER=dummy</code> unless debug mode is on.</p>
 <p>Configure the following objects before starting Tikra with the RouterOS provider:</p>
 <ol>
 <li>Create a CA certificate in the RouterOS certificate store, or use an existing
-   CA that you control. This certificate is the root/signing CA. The CA name in
+   CA that you control with its private key available on RouterOS. This certificate is the root/signing CA (for example, <code>Tikra-CA</code>). The CA name in
    <code>TIKRA_MIKROTIK_SIGNING_CA_NAME</code> must match the certificate exactly. Tikra
    does not create or replace the root CA.</li>
 <li>
-<p>Create a separate RouterOS user for Tikra, and set <code>TIKRA_MIKROTIK_USER</code> and
+<p>Create a dedicated group or use an existing group with these policies:
+   <code>rest-api</code>, <code>api</code>, <code>read</code>, <code>write</code>, <code>sensitive</code>, <code>ftp</code>, <code>policy</code>, and <code>test</code>.
+   These policies cover the REST operations that Tikra uses. Tikra lists and
+   exports certificates, signs and revokes certificates, and uploads, reads, and
+   deletes temporary CSR and exported files. For example:</p>
+<div class="highlight"><pre><span></span><code>/user/group/add name=tikra policy=rest-api,api,read,write,sensitive,ftp,policy,test
+</code></pre></div>
+</li>
+<li>
+<p>Create a separate RouterOS user for Tikra in that group, and set <code>TIKRA_MIKROTIK_USER</code> and
    <code>TIKRA_MIKROTIK_PASSWORD</code>. Always restrict the user to the IP address of the
    Tikra container or host in the user's <code>address</code> field, so no other host can
-   use the credentials:</p>
+   use the credentials. Replace <code>CONTAINER_IP</code> and <code>YOUR_STRONG_PASSWORD</code> below
+   with the actual address and a unique strong password; do not use the
+   placeholders literally. Enter and store credentials securely, and avoid
+   exposing them in command history, logs, or shared configuration:</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Without the <code>address=CONTAINER_IP</code> restriction, a leaked RouterOS user
 password grants full REST access to the CA from any network host.</p>
 </div>
-<div class="highlight"><pre><span></span><code>/user/add acme-bot address=CONTAINER_IP name=acme-bot password=... group=tikra
+<div class="highlight"><pre><span></span><code>/user/add name=acme-bot address=CONTAINER_IP password="YOUR_STRONG_PASSWORD" group=tikra
 </code></pre></div>
 </li>
 <li>
-<p>Create a dedicated group or use an existing group with these policies:
-   <code>rest-api</code>, <code>api</code>, <code>read</code>, <code>write</code>, <code>sensitive</code>, <code>ftp</code>, <code>policy</code>, and <code>test</code>.
-   Assign the group to the Tikra REST user.
-   These policies cover the REST operations that Tikra uses. Tikra lists and
-   exports certificates, signs and revokes certificates, and uploads, reads, and
-   deletes temporary CSR and exported files.</p>
-</li>
-<li>Enable the HTTPS REST API on a private address or dedicated management
+<p>Enable the HTTPS REST API on a private address or dedicated management
    interface. Set <code>TIKRA_MIKROTIK_URL</code> to the <code>https://&lt;host&gt;</code> or
    <code>https://&lt;host&gt;/rest</code> URL. Restrict access to the Tikra host with RouterOS
    firewall rules. Tikra accepts a plain <code>http://</code> RouterOS URL and logs a
    startup warning. Use plain HTTP only on a trusted private or testing
-   network, because REST credentials would travel unencrypted.</li>
+   network, because REST credentials would travel unencrypted.</p>
+</li>
 <li>Install a trusted certificate for the RouterOS HTTPS service. Generate or
    import a server certificate for the RouterOS management hostname, or issue it
    with the root CA used by your private PKI. The certificate must match the
@@ -631,15 +964,41 @@ password grants full REST access to the CA from any network host.</p>
    This file lets Tikra verify RouterOS's HTTPS identity. It is separate from
    <code>TIKRA_MIKROTIK_SIGNING_CA_NAME</code>, which selects the CA that RouterOS uses to
    sign ACME-validated CSRs. When the RouterOS HTTPS certificate chains to a CA
-   that the system trusts, leave the file unset. Do not include credentials in
-   <code>TIKRA_MIKROTIK_URL</code>. On a trusted private or testing network only, set
-   <code>TIKRA_MIKROTIK_TLS_VERIFY=false</code> to disable TLS verification for requests to
-   RouterOS.</li>
+    that the system trusts, leave the file unset. Do not include credentials in
+    <code>TIKRA_MIKROTIK_URL</code>. For Docker Compose, see
+    <a href="#private-rest-ca-with-docker-compose">Private REST CA with Docker Compose</a>.</li>
 </ol>
 <p>The TLS setup for RouterOS REST is separate from ACME challenge validation. The
 ACME server and the configured domain infrastructure provide HTTP-01 and DNS-01
 trust and reachability. The root CA stored on RouterOS does not affect those
 checks.</p>
+<h2 id="private-rest-ca-with-docker-compose">Private REST CA with Docker Compose<a class="headerlink" href="#private-rest-ca-with-docker-compose" title="Permanent link">&para;</a></h2>
+<p>If the RouterOS HTTPS certificate is issued by a private CA, place its public
+CA certificate or bundle in PEM format at <code>./routeros-ca.pem</code> next to the
+Compose file before starting the container. The host path must already exist as
+a readable file. Do not put a private key in this file. The RouterOS HTTPS
+certificate must chain to that CA and cover <code>router.example.com</code>.</p>
+<p>In the existing <code>docker-compose.yml</code>, add the read-only CA mount to the <code>tikra</code>
+service's <code>volumes</code> list, retaining the persistent data volume:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">tikra</span><span class="p">:</span>
+<span class="w">    </span><span class="c1"># Keep the existing image, env_file, environment, ports, and restart settings.</span>
+<span class="w">    </span><span class="nt">volumes</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tikra-data:/data</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">./routeros-ca.pem:/config/routeros-ca.pem:ro</span>
+</code></pre></div>
+<p>Keep the existing top-level <code>volumes: tikra-data:</code> declaration. In the <code>.env</code>
+file loaded by the Compose service, set the RouterOS URL and the <strong>container</strong>
+path to the CA file:</p>
+<div class="highlight"><pre><span></span><code>TIKRA_MIKROTIK_URL=https://router.example.com
+TIKRA_MIKROTIK_TLS_CA_FILE=/config/routeros-ca.pem
+TIKRA_MIKROTIK_TLS_VERIFY=true
+</code></pre></div>
+<p>Use your actual RouterOS hostname and ensure it resolves from the container.
+TLS verification remains enabled; the CA file lets Tikra verify the certificate
+chain and hostname. Configure the required RouterOS credentials and signing CA
+name separately, and protect the <code>.env</code> file.</p>
+<h2 id="routeros-operations">RouterOS operations<a class="headerlink" href="#routeros-operations" title="Permanent link">&para;</a></h2>
 <p>Tikra uses these REST operations:</p>
 <ul>
 <li>list certificates</li>

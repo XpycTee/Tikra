@@ -4,23 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0B131E">
-  <meta name="description" content="Open-source ACME v2 server for MikroTik RouterOS. Tikra issues certificates through your own RouterOS CA for RouterOS, certbot, acme.sh, lego, and Caddy.">
+  <meta name="description" content="Self-hosted ACME v2 registration authority for your MikroTik RouterOS CA. Automate private certificates with tested ACME clients.">
   <title>Tikra: Self-Hosted ACME Server for MikroTik RouterOS</title>
   <link rel="canonical" href="https://xpyctee.github.io/Tikra/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Tikra">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Tikra: Self-Hosted ACME Server for MikroTik RouterOS">
-  <meta property="og:description" content="Open-source ACME v2 registration authority that issues certificates through your own RouterOS CA. Works with RouterOS, certbot, acme.sh, lego, and Caddy.">
+  <meta property="og:description" content="Self-hosted ACME v2 registration authority issuing private certificates through your MikroTik RouterOS CA.">
   <meta property="og:url" content="https://xpyctee.github.io/Tikra/">
-  <meta property="og:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta property="og:image" content="https://xpyctee.github.io/Tikra/docs/assets/social/website.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Tikra: self-hosted ACME server for MikroTik RouterOS">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Tikra: Self-Hosted ACME Server for MikroTik RouterOS">
-  <meta name="twitter:description" content="Open-source ACME v2 registration authority for MikroTik RouterOS, working with RouterOS, certbot, acme.sh, lego, and Caddy.">
-  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/assets/og-image.png">
+  <meta name="twitter:description" content="Self-hosted ACME v2 registration authority issuing private certificates through your MikroTik RouterOS CA.">
+  <meta name="twitter:image" content="https://xpyctee.github.io/Tikra/docs/assets/social/website.png">
   <meta name="twitter:image:alt" content="Tikra: self-hosted ACME server for MikroTik RouterOS">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -33,8 +33,8 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Tikra",
-    "description": "Lightweight ACME v2 Registration Authority that signs certificates through a MikroTik RouterOS certificate authority over REST. Works with RouterOS, certbot, acme.sh, lego, and Caddy.",
-    "featureList": ["ACME v2 registration authority", "MikroTik RouterOS REST API integration", "MikroTik RouterOS certificate authority", "External Account Binding profiles", "Domain allowlisting", "Direct HTTPS with automatic certificate renewal", "Works with RouterOS, certbot, acme.sh, lego, and Caddy", "Self-hosted"],
+    "description": "Self-hosted ACME v2 registration authority that uses an existing MikroTik RouterOS certificate authority over REST.",
+    "featureList": ["ACME v2 registration authority", "MikroTik RouterOS REST API integration", "MikroTik RouterOS certificate authority", "External Account Binding profiles", "Domain allowlisting", "Direct HTTPS with automatic certificate renewal", "Tested with RouterOS, Caddy, acme.sh, Proxmox VE, and Posh-ACME", "Self-hosted"],
     "url": "https://xpyctee.github.io/Tikra/",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Docker, Linux, MikroTik RouterOS",
@@ -81,7 +81,7 @@
           <div class="actions">
             <a class="btn btn--quiet" href="https://github.com/XpycTee/Tikra" target="_blank" rel="noreferrer">Open repository</a>
           </div>
-          <p class="hero__compat">Works with RouterOS 7.23+, certbot, acme.sh, lego, and Caddy.</p>
+          <p class="hero__compat">Maintainer-tested clients: RouterOS, Caddy, acme.sh, Proxmox VE, and Posh-ACME.</p>
         </div>
 
         <figure class="install" id="start" aria-labelledby="install-title">
@@ -96,12 +96,12 @@
           </div>
           <div class="tab-panel is-active" id="panel-docker" role="tabpanel" aria-labelledby="tab-docker">
             <pre><span class="term-prompt"><span class="prompt-user">tikra@docker</span> <span class="prompt-path">~</span> <span class="prompt-sign">%</span> </span><span class="tok-cmd">docker</span> <span class="tok-sub">run</span> <span class="tok-flag">-d</span> <span class="tok-flag">--name</span> <span class="tok-string">tikra</span> <span class="tok-punct">\</span>
-  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_BASE_URL</span><span class="tok-punct">=</span><span class="tok-string">http://acme.service.lan:8000</span> <span class="tok-punct">\</span>
-  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_ALLOWED_DOMAINS</span><span class="tok-punct">=</span><span class="tok-string">*.service.lan,*.home.lan,test.local</span> <span class="tok-punct">\</span>
-  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_URL</span><span class="tok-punct">=</span><span class="tok-string">http://192.168.88.1/rest</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_BASE_URL</span><span class="tok-punct">=</span><span class="tok-string">http://acme.example.com:8000</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_ALLOWED_DOMAINS</span><span class="tok-punct">=</span><span class="tok-string">server.example.com</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_URL</span><span class="tok-punct">=</span><span class="tok-string">http://router.example.com</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_USER</span><span class="tok-punct">=</span><span class="tok-string">acme-bot</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_PASSWORD</span><span class="tok-punct">=</span><span class="tok-string">SUPER_SECRET</span> <span class="tok-punct">\</span>
-  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span><span class="tok-punct">=</span><span class="tok-string">acme-signing-ca</span> <span class="tok-punct">\</span>
+  <span class="tok-flag">-e</span> <span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span><span class="tok-punct">=</span><span class="tok-string">Tikra-CA</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-p</span> <span class="tok-string">8000:8000</span> <span class="tok-punct">\</span>
   <span class="tok-flag">-v</span> <span class="tok-string">./data:/data</span> <span class="tok-punct">\</span>
   <span class="tok-string">ghcr.io/xpyctee/tikra:latest</span></pre>
@@ -112,12 +112,12 @@
     <span class="tok-key">image</span><span class="tok-punct">:</span> <span class="tok-string">ghcr.io/xpyctee/tikra:latest</span>
     <span class="tok-key">container_name</span><span class="tok-punct">:</span> <span class="tok-string">tikra</span>
     <span class="tok-key">environment</span><span class="tok-punct">:</span>
-      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_BASE_URL=http://acme.service.lan:8000</span>
-      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_ALLOWED_DOMAINS=*.service.lan,*.home.lan,test.local</span>
-      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_URL=http://192.168.88.1/rest</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_BASE_URL=http://acme.example.com:8000</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_ALLOWED_DOMAINS=server.example.com</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_URL=http://router.example.com</span>
       <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_USER=acme-bot</span>
       <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_PASSWORD=SUPER_SECRET</span>
-      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_SIGNING_CA_NAME=acme-signing-ca</span>
+      <span class="tok-punct">-</span> <span class="tok-string">TIKRA_MIKROTIK_SIGNING_CA_NAME=Tikra-CA</span>
     <span class="tok-key">ports</span><span class="tok-punct">:</span>
       <span class="tok-punct">-</span> <span class="tok-punct">"</span><span class="tok-string">8000:8000</span><span class="tok-punct">"</span>
     <span class="tok-key">volumes</span><span class="tok-punct">:</span>
@@ -128,12 +128,12 @@
   <span class="tok-key">tikra-data</span><span class="tok-punct">:</span></pre>
           </div>
           <div class="tab-panel" id="panel-mikrotik" role="tabpanel" aria-labelledby="tab-mikrotik">
-            <pre><span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_BASE_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://acme.service.lan:8000</span><span class="tok-punct">"</span>
-<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_ALLOWED_DOMAINS</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">*.service.lan,*.home.lan,test.local</span><span class="tok-punct">"</span>
-<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://192.168.88.1/rest</span><span class="tok-punct">"</span>
+            <pre><span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_BASE_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://acme.example.com:8000</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_ALLOWED_DOMAINS</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">server.example.com</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_URL</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">http://router.example.com</span><span class="tok-punct">"</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_USER</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">acme-bot</span><span class="tok-punct">"</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_PASSWORD</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">SUPER_SECRET</span><span class="tok-punct">"</span>
-<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">acme-signing-ca</span><span class="tok-punct">"</span>
+<span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/envs/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-env</span> <span class="tok-flag">key</span><span class="tok-punct">=</span><span class="tok-var">TIKRA_MIKROTIK_SIGNING_CA_NAME</span> <span class="tok-flag">value</span><span class="tok-punct">=</span><span class="tok-punct">"</span><span class="tok-string">Tikra-CA</span><span class="tok-punct">"</span>
 
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/config/set</span> <span class="tok-flag">tmpdir</span><span class="tok-punct">=</span><span class="tok-string">disk1/tmp</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/mounts/add</span> <span class="tok-flag">list</span><span class="tok-punct">=</span><span class="tok-string">tikra-data</span> <span class="tok-flag">src</span><span class="tok-punct">=</span><span class="tok-string">disk1/tikra/data</span> <span class="tok-flag">dst</span><span class="tok-punct">=</span><span class="tok-string">/data</span>
@@ -148,7 +148,7 @@
     <span class="tok-flag">start-on-boot</span><span class="tok-punct">=</span><span class="tok-string">yes</span>
 <span class="term-prompt"><span class="prompt-user">[tikra@mikrotik]</span> <span class="prompt-sign">&gt;</span> </span><span class="tok-cmd">/container/start</span> <span class="tok-string">tikra</span></pre>
           </div>
-          <figcaption class="install__caption">Set the environment variables and start the service. <a href="docs/install/">Full installation guide</a>.</figcaption>
+          <figcaption class="install__caption">Isolated HTTP lab example: credentials travel unencrypted. Configure trusted HTTPS for the directory and RouterOS REST outside the lab. <a href="docs/install/">Full installation guide</a> · <a href="docs/routeros/#private-rest-ca-with-docker-compose">Private REST CA mount</a>.</figcaption>
         </figure>
       </div>
     </section>
@@ -156,50 +156,54 @@
     <section class="section section--clients" id="clients" aria-labelledby="clients-title">
       <div class="container">
         <div class="section-head">
-          <h2 id="clients-title">Works with standard ACME clients.</h2>
-          <p class="section-desc">Point any ACME v2 client at Tikra's <code>/directory</code> URL. Wildcard certificates use <code>dns-01</code> validation.</p>
+          <h2 id="clients-title">ACME clients for your network.</h2>
+          <p class="section-desc">The maintainer has tested these five clients with Tikra. The examples below are illustrative and have not been independently tested. Configure the HTTPS directory to match <code>TIKRA_BASE_URL</code> and establish client trust first.</p>
         </div>
-        <div class="clients__grid">
-          <article class="client">
-            <h3>RouterOS</h3>
-            <p>Built-in ACME client on RouterOS 7.23 or later.</p>
-            <pre><code>/certificate/add-acme name=tikra-test \
-    directory-url="http://acme.service.lan:8000/directory" \
-    domain-names=test.service.lan</code></pre>
-          </article>
-          <article class="client">
-            <h3>certbot</h3>
-            <p>Use a DNS plugin for wildcard certificates.</p>
-            <pre><code>certbot certonly \
-    --server http://acme.service.lan:8000/directory \
-    --standalone -d test.service.lan</code></pre>
-          </article>
-          <article class="client">
-            <h3>acme.sh</h3>
-            <p>Issue and install certificates with the standard shell client.</p>
-            <pre><code>acme.sh --issue \
-    --server http://acme.service.lan:8000/directory \
-    -d test.service.lan --standalone</code></pre>
-          </article>
-          <article class="client">
-            <h3>lego</h3>
-            <p>Go ACME client with HTTP-01 and DNS-01 providers.</p>
-            <pre><code>lego --server http://acme.service.lan:8000/directory \
-    --domains test.service.lan --http run</code></pre>
-          </article>
-          <article class="client client--wide">
-            <h3>Caddy</h3>
-            <p>Set <code>acme_ca</code> in the global options and let Caddy renew certificates automatically.</p>
-            <pre><code>{
-    acme_ca http://acme.service.lan:8000/directory
-}
-
-test.service.lan {
-    respond "ok"
+        <div class="client-examples">
+          <details class="client-example" open>
+            <summary>MikroTik RouterOS <span>Tested client</span></summary>
+            <p>RouterOS 7.23+ custom directory; Tikra must reach the challenge listener.</p>
+            <pre><code>/certificate/add-acme name=tikra-server directory-url="https://acme.example.com/directory" domain-names=server.example.com</code></pre>
+            <a href="docs/integrations/routeros/">RouterOS guide →</a>
+          </details>
+          <details class="client-example">
+            <summary>Caddy <span>Tested client</span></summary>
+            <p>Use an explicit issuer and retry directory to avoid public CA fallback.</p>
+            <pre><code>server.example.com {
+    tls {
+        issuer acme https://acme.example.com/directory {
+            test_dir https://acme.example.com/directory
+        }
+    }
+    respond "Tikra certificate configured"
 }</code></pre>
-          </article>
+            <a href="docs/integrations/caddy/">Caddy guide →</a>
+          </details>
+          <details class="client-example">
+            <summary>acme.sh <span>Tested client</span></summary>
+            <p>Standalone HTTP validation requires port 80 to be free and reachable by Tikra.</p>
+            <pre><code>acme.sh --issue --standalone -d server.example.com --server https://acme.example.com/directory</code></pre>
+            <a href="docs/integrations/acme-sh/">acme.sh guide →</a>
+          </details>
+          <details class="client-example">
+            <summary>Proxmox VE <span>Tested client</span></summary>
+            <p>Under Datacenter → ACME, create an account with the custom directory <code>https://acme.example.com/directory</code>. In the node Certificates panel, add <code>server.example.com</code>, choose HTTP or configured DNS validation, and order the certificate.</p>
+            <a href="docs/integrations/proxmox/">Proxmox VE guide →</a>
+          </details>
+          <details class="client-example">
+            <summary>Posh-ACME <span>Tested client</span></summary>
+            <p>Manual DNS requires a TXT record and human action at renewal. Review the terms before accepting them.</p>
+            <pre><code>$pfxPassword = Read-Host 'PFX password' -AsSecureString
+if (-not $pfxPassword -or $pfxPassword.Length -eq 0) {
+    throw 'A non-empty PFX password is required.'
+}
+Set-PAServer -DirectoryUrl 'https://acme.example.com/directory'
+New-PACertificate 'server.example.com' -DirectoryUrl 'https://acme.example.com/directory' -AcceptTOS -PfxPassSecure $pfxPassword</code></pre>
+            <a href="docs/integrations/posh-acme/">Posh-ACME guide →</a>
+          </details>
         </div>
-        <p class="section-note">The ACME protocol does not replace PKI trust: clients must trust your RouterOS signing CA where they validate the certificate chain. <code>http-01</code> also requires the client's HTTP server to be reachable by Tikra.</p>
+        <p class="section-note">Certbot and lego are <strong>unverified</strong> with Tikra: see the <a href="docs/integrations/certbot/">Certbot</a> and <a href="docs/integrations/lego/">lego</a> guides. Traefik and win-acme are also unverified. A custom directory alone does not guarantee interoperability. <a href="docs/integrations/">Integration prerequisites</a></p>
+        <p class="section-note">Trust the directory HTTPS CA on each ACME client separately from trusting the RouterOS signing CA on relying systems. Tikra must reach port 80 for HTTP-01 or port 443 for TLS-ALPN-01; DNS-01 requires a visible TXT record and is the only wildcard option.</p>
       </div>
     </section>
 
@@ -207,11 +211,11 @@ test.service.lan {
       <div class="container arch">
         <div class="arch__copy">
           <h2 id="arch-title">How Tikra issues a certificate.</h2>
-          <p class="section-desc">Tikra is the registration authority between ACME clients and RouterOS. It validates <code>http-01</code> or <code>dns-01</code> challenges, then forwards the validated CSR to RouterOS over REST for signing with your configured CA.</p>
+          <p class="section-desc">Tikra is the registration authority between ACME clients and RouterOS. It validates <code>http-01</code>, <code>dns-01</code>, or <code>tls-alpn-01</code> challenges, then forwards the validated CSR to RouterOS over REST for signing with your configured CA.</p>
           <ol class="steps">
             <li class="step">
               <h3>ACME client creates an order</h3>
-              <p>RouterOS, certbot, acme.sh, lego, or Caddy starts a standard ACME request.</p>
+              <p>An ACME client starts a request using the configured Tikra directory.</p>
             </li>
             <li class="step">
               <h3>Tikra handles the ACME exchange</h3>
@@ -219,14 +223,14 @@ test.service.lan {
             </li>
             <li class="step">
               <h3>RouterOS issues the certificate</h3>
-              <p>Tikra sends the signing request to RouterOS over REST and the configured CA signs it.</p>
+              <p>Tikra sends the CSR over REST; RouterOS signs it with the configured CA. Use trusted HTTPS for REST. The CA private key normally stays on the router; protect the sensitive REST credentials.</p>
             </li>
           </ol>
         </div>
         <figure class="diagram" aria-label="Architecture: ACME client talks to Tikra over ACME, and Tikra connects to the MikroTik RouterOS certificate authority over REST">
           <div class="diagram__node">
             <strong>ACME client</strong>
-            <span>RouterOS · certbot · acme.sh · lego · Caddy</span>
+            <span>RouterOS · Caddy · acme.sh · Proxmox VE · Posh-ACME</span>
           </div>
           <div class="diagram__down">
             <span class="diagram__arrow" aria-hidden="true">↕</span>
@@ -238,7 +242,7 @@ test.service.lan {
           </div>
           <div class="diagram__down">
             <span class="diagram__arrow" aria-hidden="true">↕</span>
-            <span>RouterOS REST API</span>
+            <span>RouterOS REST API · HTTPS</span>
           </div>
           <div class="diagram__node">
             <strong>MikroTik RouterOS</strong>
@@ -279,7 +283,7 @@ test.service.lan {
           </article>
           <article class="feature">
             <h3>External Account Binding</h3>
-            <p>Single-key EAB or multiple profiles, each with its own domain allowlist and certificate lifetime.</p>
+            <p>Enable <code>TIKRA_EAB_ENABLED=true</code> for either a single key or multiple profiles, each with its own domain allowlist and certificate lifetime.</p>
           </article>
           <article class="feature">
             <h3>Domain allowlist</h3>
@@ -379,7 +383,7 @@ test.service.lan {
             <ul class="check-list">
               <li>Create the signing CA on RouterOS first. Tikra does not create or replace it.</li>
               <li>Restrict the RouterOS REST user to the Tikra container or host address in the user's <code>address</code> field.</li>
-              <li>Prefer HTTPS for RouterOS REST. Plain HTTP is accepted with a startup warning because credentials travel unencrypted.</li>
+              <li>Use trusted HTTPS for RouterOS REST. Plain HTTP is for isolated labs only: credentials travel unencrypted. <a href="docs/routeros/#private-rest-ca-with-docker-compose">Mount a private REST CA</a>.</li>
               <li>Keep <code>TIKRA_SKIP_VALIDATION</code> off outside trusted test environments. It always requires EAB and keeps the domain allowlist active.</li>
               <li>Certificates are trusted only by systems that trust your RouterOS signing CA.</li>
               <li>Review <code>docs/configuration/</code> before exposing Tikra beyond a lab network.</li>
@@ -440,7 +444,7 @@ test.service.lan {
           </a>
           <a class="doc-link" href="docs/faq/">
             <h3>FAQ</h3>
-            <p>Common questions, trust, and project stability.</p>
+            <p>Common questions about networks, clients, validation, and trust.</p>
             <span>Read →</span>
           </a>
         </div>
@@ -472,13 +476,14 @@ test.service.lan {
           </details>
           <details class="faq-item">
             <summary>Does Tikra support External Account Binding?</summary>
-            <p>Yes. Set <code>TIKRA_EAB_ENABLED=true</code> with <code>TIKRA_EAB_KID</code> and <code>TIKRA_EAB_HMAC_KEY</code> for a single profile, or provide a multi-profile file at <code>TIKRA_EAB_CONFIG_PATH</code> (default <code>/config/eab.yml</code>). See <a href="docs/configuration/#external-account-binding-profiles">External Account Binding profiles</a>.</p>
+            <p>Yes. Set <code>TIKRA_EAB_ENABLED=true</code> in both modes. For a single profile, set <code>TIKRA_EAB_KID</code> and <code>TIKRA_EAB_HMAC_KEY</code>; for multiple profiles, provide a file at <code>TIKRA_EAB_CONFIG_PATH</code> (default <code>/config/eab.yml</code>). See <a href="docs/configuration/#external-account-binding-profiles">External Account Binding profiles</a>.</p>
           </details>
           <details class="faq-item">
-            <summary>Is Tikra production-ready?</summary>
-            <p>Tikra is in beta (<code>v1.3.0-beta.2</code>). Test it in a lab, back up <code>&lt;TIKRA_DATA_DIR&gt;/tikra.db</code>, and review <a href="https://github.com/XpycTee/Tikra/blob/main/SECURITY.md">SECURITY.md</a> before exposing it to other systems.</p>
+            <summary>Which validation methods are available?</summary>
+            <p>HTTP-01 requires Tikra to reach port 80; TLS-ALPN-01 requires port 443. DNS-01 requires a visible TXT record and is required for wildcards.</p>
           </details>
         </div>
+        <p class="section-note"><a href="docs/faq/">Read the full FAQ →</a></p>
       </div>
     </section>
 

@@ -8,7 +8,11 @@ from tools.check_docs import READMES, SECTIONS, check
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools/check_docs.py"
-REVIEWED_PAIRS = ("architecture-mobile", "architecture-ru-mobile", "brand/logo")
+REVIEWED_PAIRS = (
+    "architecture-mobile", "architecture-ru-mobile", "brand/logo",
+    "banners/readme-es", "architecture-es", "architecture-es-mobile",
+    "banners/readme-pt-br", "architecture-pt-br", "architecture-pt-br-mobile",
+)
 
 
 def write(root, name, text):
@@ -31,7 +35,7 @@ def repo(tmp_path):
     return tmp_path
 
 
-def test_source_links_in_both_languages_and_docs(repo):
+def test_source_links_in_readmes_and_docs(repo):
     write(repo, "docs/file (1).png", "fixture")
     readme = repo / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8") + """
@@ -107,20 +111,21 @@ def test_required_light_dark_pair(repo, stem):
     assert check(repo) == [f"{light} and {dark} must have matching viewBox values"]
 
 
-@pytest.mark.parametrize(("paths", "warn"), [
-    (b"README.md\0", True),
-    (b"README.md\0README.ru.md\0", False),
-    (b"README.ru.md\0", False),
-    (b"file\nREADME.md\0::error::not an annotation\0", False),
+@pytest.mark.parametrize(("paths", "missing"), [
+    (b"README.md\0", ["README.ru.md", "README.es.md", "README.pt-BR.md"]),
+    (b"README.md\0README.ru.md\0", ["README.es.md", "README.pt-BR.md"]),
+    (b"README.md\0README.ru.md\0README.es.md\0README.pt-BR.md\0", []),
+    (b"README.ru.md\0", []),
+    (b"file\nREADME.md\0::error::not an annotation\0", []),
 ])
-def test_translation_warning_is_nonblocking_and_static(repo, paths, warn):
+def test_translation_warning_is_nonblocking_and_static(repo, paths, missing):
     result = subprocess.run([sys.executable, "-B", str(SCRIPT), "--warn-readme-diff"],
                             cwd=repo, input=paths, capture_output=True, check=True)
     assert result.stderr == b""
-    if warn:
-        assert result.stdout.startswith(b"::warning file=README.ru.md::")
-    else:
-        assert result.stdout == b""
+    warnings = result.stdout.decode().splitlines()
+    assert len(warnings) == len(missing)
+    for warning, name in zip(warnings, missing):
+        assert warning.startswith(f"::warning file={name}::")
 
 
 def test_cli_exit_codes(repo):

@@ -14,27 +14,23 @@ from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree as ET
 
 
-READMES = ("README.md", "README.ru.md")
+READMES = ("README.md", "README.ru.md", "README.es.md", "README.pt-BR.md")
 SECTIONS = (
-    ("Features", "Возможности"),
-    ("Architecture", "Архитектура"),
-    ("Quick start", "Быстрый старт"),
-    ("Compatibility", "Совместимость"),
-    ("Documentation", "Документация"),
-    ("Development", "Разработка"),
-    ("Contributing", "Участие в проекте"),
-    ("Security", "Безопасность"),
-    ("Support", "Поддержка"),
-    ("License", "Лицензия"),
+    ("Features", "Возможности", "Funciones", "Recursos"),
+    ("Architecture", "Архитектура", "Arquitectura", "Arquitetura"),
+    ("Quick start", "Быстрый старт", "Inicio rápido", "Início rápido"),
+    ("Compatibility", "Совместимость", "Compatibilidad", "Compatibilidade"),
+    ("Documentation", "Документация", "Documentación", "Documentação"),
+    ("Development", "Разработка", "Desarrollo", "Desenvolvimento"),
+    ("Contributing", "Участие в проекте", "Cómo contribuir", "Como contribuir"),
+    ("Security", "Безопасность", "Seguridad", "Segurança"),
+    ("Support", "Поддержка", "Apoyo al proyecto", "Apoie o projeto"),
+    ("License", "Лицензия", "Licencia", "Licença"),
 )
-ASSET_PAIRS = (
-    "banners/readme",
-    "banners/readme-ru",
-    "architecture",
-    "architecture-ru",
-    "architecture-mobile",
-    "architecture-ru-mobile",
-    "brand/logo",
+ASSET_PAIRS = ("brand/logo",) + tuple(
+    stem
+    for suffix in ("", "-ru", "-es", "-pt-br")
+    for stem in (f"banners/readme{suffix}", f"architecture{suffix}", f"architecture{suffix}-mobile")
 )
 PAGES_HOST = "xpyctee.github.io"
 PAGES_PREFIX = "/Tikra/docs/"
@@ -311,9 +307,11 @@ def main() -> int:
     args = parser.parse_args()
     if args.warn_readme_diff:
         paths = sys.stdin.buffer.read().split(b"\0")
-        if b"README.md" in paths and b"README.ru.md" not in paths:
-            print("::warning file=README.ru.md::README.md changed without README.ru.md; "
-                  "check whether the translation needs an update.")
+        if b"README.md" in paths:
+            for name in READMES[1:]:
+                if name.encode() not in paths:
+                    print(f"::warning file={name}::README.md changed without {name}; "
+                          "check whether the translation needs an update.")
         return 0
     errors = check(args.root, args.site_dir)
     for error in errors:

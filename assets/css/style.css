@@ -147,13 +147,17 @@
 .section--docs,
 .section--faq { padding-block: var(--section-gap-s); }
 
-/* Clients */
-.clients__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-columns); }
-.client { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
-.client--wide { grid-column: 1 / -1; }
-.client p { color: var(--color-ink-2); font-size: var(--text-sm); }
-.client pre { margin: 0; padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-inner); background: var(--color-paper); overflow-x: auto; }
-.client pre code { padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-code-string); font-family: var(--font-outlier); font-size: var(--text-xs); line-height: 1.65; white-space: pre; }
+/* Client examples use native disclosure controls independently of install tabs. */
+.client-examples { max-width: 60rem; border-top: 1px solid var(--color-rule); }
+.client-example { min-width: 0; padding: var(--space-md) 0; border-bottom: 1px solid var(--color-rule); }
+.client-example summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-sm); cursor: pointer; color: var(--color-ink); font-family: var(--font-display); font-size: var(--text-lg); font-weight: 600; }
+.client-example summary::before { content: "+"; color: var(--color-accent); }
+.client-example[open] summary::before { content: "−"; }
+.client-example summary span { color: var(--color-muted); font-family: var(--font-body); font-size: var(--text-sm); font-weight: 400; }
+.client-example p { margin-top: var(--space-sm); color: var(--color-ink-2); }
+.client-example pre { margin: var(--space-md) 0; padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-inner); background: var(--color-paper-2); overflow-x: auto; }
+.client-example pre code { padding: 0; border: 0; background: none; color: var(--color-code-string); font-family: var(--font-outlier); font-size: var(--text-xs); line-height: 1.65; }
+.client-example a { display: inline-block; margin-top: var(--space-sm); color: var(--color-accent); }
 
 /* Deploy */
 .deploy__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-columns); }
@@ -213,11 +217,12 @@
 /* Footer */
 .site-foot { padding-block: var(--space-xl) var(--space-lg); border-top: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-sm); }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); flex-wrap: wrap; }
+.footer-inner > * { min-width: 0; max-width: 100%; }
 .brand--foot .brand-mark { width: 28px; height: 28px; border-radius: 8px; }
 .brand--foot .brand-mark svg { width: 16px; height: 16px; }
 .brand--foot .brand-word { font-size: var(--text-sm); }
 .footer-line { margin: 0; max-width: var(--measure); color: var(--color-muted); }
-.footer-links { display: flex; align-items: center; gap: var(--space-lg); }
+.footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg); }
 .footer-links a { color: var(--color-ink-2); text-decoration: none; white-space: nowrap; transition: color var(--dur-micro) var(--ease-out); }
 .footer-links a:hover { color: var(--color-ink); }
 
@@ -237,8 +242,6 @@
   .arch { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
   .features { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
   .cta { grid-template-columns: minmax(0, 1fr); align-items: start; }
-  .clients__grid { grid-template-columns: minmax(0, 1fr); }
-  .client--wide { grid-column: auto; }
   .deploy__grid { grid-template-columns: minmax(0, 1fr); }
   .config__grid { grid-template-columns: minmax(0, 1fr); }
   .health { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }

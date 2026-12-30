@@ -70,6 +70,7 @@ Do not open a public issue for a security problem.
 
 ## README translations
 
-Keep `README.ru.md` aligned with `README.md` when changing features, commands,
+Keep `README.ru.md`, `README.es.md`, and `README.pt-BR.md` aligned with
+`README.md` when changing features, commands,
 links, security guidance, or compatibility claims. English is authoritative if
-translations differ. Preserve the financial support text verbatim in both files.
+translations differ. Preserve the financial support text verbatim in all versions.

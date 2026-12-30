@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/banners/readme-dark.svg"><img src="docs/assets/banners/readme-light.svg" alt="Tikra — self-hosted ACME server for MikroTik RouterOS CA"></picture>
 </h1>
-<p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a></p>
 <p align="center">
   <a href="https://github.com/XpycTee/Tikra/releases"><img alt="Latest release including prereleases" src="https://img.shields.io/github/v/release/XpycTee/Tikra?include_prereleases&style=flat-square"></a>
   <a href="https://github.com/XpycTee/Tikra/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/XpycTee/Tikra/tests.yml?branch=main&style=flat-square&label=tests"></a>

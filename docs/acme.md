@@ -42,6 +42,16 @@ valid challenge returns its result. A failed validation makes the authorization
 and order `invalid`. Create a new order to try again, even with a different
 challenge type.
 
+## Private ACME and Let's Encrypt
+
+Tikra provides a private ACME registration authority backed by your RouterOS CA;
+Let's Encrypt is a public certificate authority. Both use ACME, but Tikra-issued
+certificates are not publicly trusted by default. You must distribute trust in
+your CA to relying systems, maintain the CA and its key, and operate Tikra and
+RouterOS. Tikra performs validation from its own network, so private DNS names
+and addresses can work; public CA validation and issuance policies differ.
+Choose based on where certificates need to be trusted and who operates the PKI.
+
 ## Identifiers and certificates
 
 Send DNS names as ASCII, using IDNA A-labels for internationalized names.
@@ -154,7 +164,7 @@ include a `Replay-Nonce` header and an `X-Request-ID` header.
 
 With `TIKRA_SKIP_VALIDATION=false`, each non-wildcard authorization contains `http-01`, `tls-alpn-01`, and `dns-01` challenges. Wildcard authorizations contain only `dns-01`.
 
-The HTTP validator requires:
+The HTTP validator connects from Tikra to the requested domain on port 80 and requires:
 
 ```text
 http://<domain>/.well-known/acme-challenge/<token>

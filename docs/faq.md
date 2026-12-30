@@ -1,55 +1,133 @@
 ---
-title: "FAQ: Trust, Wildcards, and RouterOS Support"
-description: Answers about Tikra trust, wildcard certificates, RouterOS support, External Account Binding, and project stability for self-hosted ACME deployments.
+title: "Tikra FAQ: Networks, Clients, and Trust"
+description: Practical answers about Tikra networking, RouterOS, ACME clients, validation, trust, and operations.
 ---
 
 # FAQ
 
-## Is Tikra a replacement for Let's Encrypt?
+### What is Tikra?
 
-No. Tikra is a self-hosted ACME Registration Authority, not a publicly trusted
-certificate authority. It lets ACME clients obtain certificates signed by your
-own MikroTik RouterOS CA. Those certificates are trusted only on systems that
-trust that CA.
+Tikra is a self-hosted ACME registration authority that validates requests and
+uses your existing MikroTik RouterOS CA to sign certificates.
 
-## Can I use certbot, acme.sh, or lego with Tikra?
+## Networks and trust
 
-Yes. Point the client at Tikra's `/directory` URL, for example
-`http://acme.service.lan:8000/directory`. See
-[Supported ACME clients](index.md#supported-acme-clients).
+### Can Tikra run on an internal network?
 
-## Does Tikra support wildcard certificates?
+Yes. Clients must reach Tikra's directory, Tikra must reach RouterOS REST, and
+Tikra must be able to resolve and reach the challenge target or DNS records.
+Internal DNS and private addresses can be used.
 
-Yes, with `dns-01` validation. Wildcard authorizations contain only the `dns-01`
-challenge; see [Validation modes](acme.md#validation-modes).
+### Does Tikra require internet access?
 
-## Which RouterOS versions are supported?
+Not necessarily. An internal deployment can operate without internet access if
+clients, RouterOS, challenge targets, and DNS resolvers are reachable locally.
+External DNS resolvers or DNS providers, public challenge targets, image pulls,
+and updates may require internet access, depending on your setup.
 
-RouterOS 7.23 or later is required to run Tikra as a RouterOS container. The
-container configuration is tested on RouterOS 7.24.8 CHR arm64.
+### Does Tikra need a public IP address?
 
-## How do clients trust certificates issued by my RouterOS CA?
+No. A public address is not required for an internal deployment. Internet-facing
+clients need a reachable directory and appropriate firewall and TLS protection.
+Challenge reachability is from Tikra, not from a public CA. See
+[Validation modes](acme.md#validation-modes).
 
-Import your RouterOS root CA certificate into the trust store of every system
-that must trust the issued certificates. Issued certificate chains include the
-RouterOS CA, but clients still need to trust that root.
+### Why is my certificate not trusted?
 
-## Does Tikra support External Account Binding?
+Install the RouterOS signing CA certificate in each relying system's trust store.
+Including the CA in the issued chain does not make it trusted automatically. The
+HTTPS certificate used to reach Tikra also needs to be trusted by the ACME client.
 
-Yes. Set `TIKRA_EAB_ENABLED=true` with `TIKRA_EAB_KID` and
-`TIKRA_EAB_HMAC_KEY` for a single profile, or provide a multi-profile file at
-`TIKRA_EAB_CONFIG_PATH` (default `/config/eab.yml`); see
-[External Account Binding profiles](configuration.md#external-account-binding-profiles).
+### How does private ACME differ from Let's Encrypt?
 
-## Is Tikra production-ready?
+Tikra uses your RouterOS CA, which relying systems must explicitly trust.
+Let's Encrypt is a publicly trusted CA with its own validation and issuance
+policies. See [Private ACME and Let's Encrypt](acme.md#private-acme-and-lets-encrypt).
 
-Tikra is in beta (`v1.3.0-beta.2`). Test it in a lab, back up
-`<TIKRA_DATA_DIR>/tikra.db`, and review
-[SECURITY.md](https://github.com/XpycTee/Tikra/blob/main/SECURITY.md) before
-exposing it to other systems. See [Stability](#stability).
+### Can I use Tikra alongside Let's Encrypt?
 
-## Stability
+Yes. Configure each client or certificate separately with the intended ACME
+directory. Tikra certificates need private CA trust; Let's Encrypt certificates
+normally use public trust. Each client must renew through its issuing service.
+Coordinate clients and certificate deployment so they do not overwrite each
+other's files or challenge responses. RouterOS can also reject duplicate common
+names: Tikra automatically revokes only conflicting Tikra-created certificates,
+not certificates managed by RouterOS ACME or other clients. Such conflicts can
+make issuance fail; see [RouterOS CA provider](routeros.md).
 
-Tikra is currently in **beta** (`v1.3.0-beta.2`). Configuration and APIs may
-change between beta releases; test upgrades in a lab and back up your database.
-See [Releases](https://github.com/XpycTee/Tikra/releases) for changelogs.
+## RouterOS and clients
+
+### Can I run Tikra directly on MikroTik RouterOS?
+
+Yes, as a RouterOS container on a supported device. See the
+[MikroTik container installation guide](install.md#mikrotik-container).
+
+### What RouterOS version and CA do I need?
+
+The RouterOS container deployment requires RouterOS 7.23 or later; the example
+was tested on CHR arm64 with RouterOS 7.24.8. Tikra uses an existing RouterOS
+signing CA with its private key available on the router. It does not create or
+manage that CA. See [RouterOS CA setup](routeros.md#preparing-routeros).
+
+### Does Tikra have access to the CA private key?
+
+In normal operation, RouterOS keeps the CA private key and signs the CSR; Tikra
+does not download the CA private key. However, the required REST user has
+sensitive permissions, so protect and restrict those credentials. Do not treat
+the normal workflow as a guarantee that the account cannot access key material.
+See [RouterOS CA setup](routeros.md#preparing-routeros).
+
+### Which ACME clients can I use?
+
+The maintainer has tested MikroTik RouterOS, Caddy, acme.sh, Proxmox VE, and
+Posh-ACME. Certbot, lego, Traefik, and win-acme are unverified. A client needs a
+custom directory URL and support for your chosen challenge and EAB settings.
+See [Supported ACME clients](index.md#supported-acme-clients).
+
+### Can I use Certbot or lego?
+
+Both are unverified with Tikra, though clients that support a custom ACME
+directory may work. Check the [Certbot](integrations/certbot.md) and
+[lego](integrations/lego.md) guides and test your chosen validation and EAB
+settings before relying on them.
+
+## Validation and access
+
+### Which ports and DNS records does validation require?
+
+Tikra connects to the requested server on TCP port 80 for HTTP-01 or port 443
+for TLS-ALPN-01. DNS-01 needs a resolvable `_acme-challenge` TXT record.
+Wildcards require DNS-01. See [Validation modes](acme.md#validation-modes).
+
+### Can I skip challenge validation?
+
+`TIKRA_SKIP_VALIDATION=true` disables proof of domain control. Use it only in
+isolated or trusted environments. It requires EAB and still enforces the domain
+allowlist; neither replaces challenge validation. Restrict network access and
+protect EAB credentials.
+
+### How do I enable EAB?
+
+Set `TIKRA_EAB_ENABLED=true` for either a single key or a multi-profile YAML
+file, and configure the client with the corresponding credentials. Skip-validation
+also forces EAB. See [External Account Binding profiles](configuration.md#external-account-binding-profiles).
+
+### How do I restrict requested domains?
+
+Set `TIKRA_ALLOWED_DOMAINS` or an EAB profile allowlist. An empty global list
+allows all DNS names. Wildcard patterns match one label, not the apex or deeper
+subdomains. See [Configuration](configuration.md).
+
+## Operations
+
+### What happens if Tikra or RouterOS is down?
+
+New issuance and renewal cannot complete while the necessary service is
+unavailable. Existing certificates remain usable until expiry subject to the
+relying system's trust and revocation policy. Monitor expiry and restore service
+before renewal deadlines.
+
+### How do I back up, restore, or upgrade?
+
+Stop all Tikra writers before copying SQLite data and test restoration before an
+upgrade. See [Backup, restore, and upgrades](install.md#backup-restore-and-upgrades).

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc" xml:lang="ru">
+<title id="title">Архитектура Tikra</title><desc id="desc">Проверенные клиенты: MikroTik RouterOS, Caddy, acme.sh, Proxmox VE, Posh-ACME. Tikra: HTTP-01, DNS-01, TLS-ALPN-01. RouterOS CA: CA хранит закрытый ключ.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#42F5D7"/></marker></defs>
+<rect width="1200" height="400" fill="#0B131E"/>
+<g fill="#101D2C" stroke="#C6D3E3" stroke-width="1.5"><rect x="25" y="50" width="260" height="300" rx="12"/><rect x="447" y="50" width="306" height="300" rx="12"/><rect x="915" y="50" width="260" height="300" rx="12"/></g>
+<g font-family="IBM Plex Sans, Arial, sans-serif" fill="#F0F6FC"><g font-size="23" font-weight="700"><text x="47" y="88">ACME Клиенты</text><text x="470" y="88">Tikra</text><text x="938" y="88">RouterOS CA</text></g>
+<g font-size="19"><text x="47" y="138">MikroTik RouterOS</text><text x="47" y="171">Caddy</text><text x="47" y="204">acme.sh</text><text x="47" y="237">Proxmox VE</text><text x="47" y="270">Posh-ACME</text><text x="470" y="137">Проверка запросов</text><text x="470" y="177">Способы проверки:</text><text x="470" y="211">HTTP-01</text><text x="470" y="242">DNS-01</text><text x="470" y="273">TLS-ALPN-01</text><text x="938" y="146">REST API</text><text x="938" y="190">Закрытый ключ CA</text><text x="938" y="224">Выдача сертификата</text></g></g>
+<g fill="none" stroke="#42F5D7" stroke-width="2" marker-end="url(#arrow)"><path d="M292 160H438"/><path d="M438 245H292"/><path d="M762 160H906"/><path d="M906 245H762"/></g>
+<g font-family="IBM Plex Sans, Arial, sans-serif" font-size="16" font-weight="600" fill="#F0F6FC" text-anchor="middle"><text x="365" y="144">ACME · CSR</text><text x="365" y="273">Сертификат</text><text x="834" y="144">REST · CSR</text><text x="834" y="273">Сертификат</text></g>
+</svg>

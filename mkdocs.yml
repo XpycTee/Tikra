@@ -8,7 +8,7 @@ edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: site
 extra:
-  og_image: https://xpyctee.github.io/Tikra/assets/og-image.png
+  og_image: https://xpyctee.github.io/Tikra/docs/assets/social/documentation.png
 exclude_docs: |
   overrides/
 
@@ -40,6 +40,15 @@ nav:
   - Configuration: configuration.md
   - RouterOS CA: routeros.md
   - ACME flow: acme.md
+  - Client integrations:
+      - Overview: integrations/index.md
+      - RouterOS: integrations/routeros.md
+      - Caddy: integrations/caddy.md
+      - acme.sh: integrations/acme-sh.md
+      - Proxmox VE: integrations/proxmox.md
+      - Posh-ACME: integrations/posh-acme.md
+      - Certbot: integrations/certbot.md
+      - lego: integrations/lego.md
   - Security testing: security-testing.md
   - FAQ: faq.md
 

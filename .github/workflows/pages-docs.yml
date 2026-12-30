@@ -13,10 +13,14 @@ on:
     branches:
       - main
     paths:
+      - "README.md"
+      - "README.ru.md"
       - "docs/**"
       - "mkdocs.yml"
       - "requirements-docs.txt"
       - ".github/workflows/pages-docs.yml"
+      - "tools/check_docs.py"
+      - "tests/test_check_docs.py"
   workflow_dispatch:
 
 permissions:
@@ -34,6 +38,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -49,6 +56,17 @@ jobs:
         env:
           NO_MKDOCS_2_WARNING: "1"
         run: mkdocs build --strict --site-dir "$RUNNER_TEMP/site"
+
+      - name: Check links, anchors, and branding assets
+        run: python tools/check_docs.py --site-dir "$RUNNER_TEMP/site"
+
+      - name: Flag English-only README changes
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          git diff --name-only --no-renames -z HEAD^1 HEAD -- README.md README.ru.md |
+            python tools/check_docs.py --warn-readme-diff
 
       - name: Upload documentation artifact
         if: github.event_name != 'pull_request'

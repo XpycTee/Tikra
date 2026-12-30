@@ -1,44 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 300" width="920" height="300" role="img" aria-labelledby="title desc">
-  <title id="title">Tikra architecture</title>
-  <desc id="desc">An ACME client such as RouterOS, certbot, acme.sh, or lego sends ACME v2 requests to Tikra. Tikra validates HTTP-01 or DNS-01 challenges and signs the CSR through the RouterOS CA over the REST API.</desc>
-  <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
-    </marker>
-    <style>
-      .card { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; }
-      .accent { fill: #e0f2fe; stroke: #0284c7; }
-      .title { font: 600 16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #0f172a; }
-      .body { font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #334155; }
-      .label { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #475569; }
-      .line { stroke: #64748b; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
-    </style>
-  </defs>
-  <rect x="24" y="96" width="200" height="108" rx="12" class="card"/>
-  <text x="124" y="128" text-anchor="middle" class="title">ACME client</text>
-  <text x="124" y="152" text-anchor="middle" class="body">RouterOS</text>
-  <text x="124" y="171" text-anchor="middle" class="body">certbot · acme.sh · lego</text>
-  <text x="124" y="190" text-anchor="middle" class="body">HTTP-01 / DNS-01</text>
-
-  <rect x="320" y="80" width="270" height="140" rx="12" class="card accent"/>
-  <text x="455" y="114" text-anchor="middle" class="title">Tikra RA</text>
-  <text x="455" y="140" text-anchor="middle" class="body">ACME v2 endpoints · JWS / EAB</text>
-  <text x="455" y="160" text-anchor="middle" class="body">Challenge validation</text>
-  <text x="455" y="180" text-anchor="middle" class="body">SQLite state · HTTPS listener</text>
-
-  <rect x="686" y="96" width="210" height="108" rx="12" class="card"/>
-  <text x="791" y="128" text-anchor="middle" class="title">RouterOS CA</text>
-  <text x="791" y="152" text-anchor="middle" class="body">REST API</text>
-  <text x="791" y="171" text-anchor="middle" class="body">Private signing CA</text>
-  <text x="791" y="190" text-anchor="middle" class="body">Issues certificates</text>
-
-  <line x1="224" y1="126" x2="320" y2="126" class="line"/>
-  <text x="272" y="114" text-anchor="middle" class="label">ACME v2</text>
-  <line x1="320" y1="174" x2="224" y2="174" class="line"/>
-  <text x="272" y="194" text-anchor="middle" class="label">certificate chain</text>
-
-  <line x1="590" y1="130" x2="686" y2="130" class="line"/>
-  <text x="638" y="118" text-anchor="middle" class="label">CSR / REST</text>
-  <line x1="686" y1="174" x2="590" y2="174" class="line"/>
-  <text x="638" y="194" text-anchor="middle" class="label">issued cert</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc" xml:lang="en">
+<title id="title">Tikra architecture</title><desc id="desc">Tested clients: MikroTik RouterOS, Caddy, acme.sh, Proxmox VE, Posh-ACME. Tikra: HTTP-01, DNS-01, TLS-ALPN-01. RouterOS CA: CA keeps the private key.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#087F75"/></marker></defs>
+<rect width="1200" height="400" fill="#F0F6FC"/>
+<g fill="#FFFFFF" stroke="#556D87" stroke-width="1.5"><rect x="25" y="50" width="260" height="300" rx="12"/><rect x="447" y="50" width="306" height="300" rx="12"/><rect x="915" y="50" width="260" height="300" rx="12"/></g>
+<g font-family="IBM Plex Sans, Arial, sans-serif" fill="#0B131E"><g font-size="23" font-weight="700"><text x="47" y="88">ACME clients</text><text x="470" y="88">Tikra</text><text x="938" y="88">RouterOS CA</text></g>
+<g font-size="19"><text x="47" y="138">MikroTik RouterOS</text><text x="47" y="171">Caddy</text><text x="47" y="204">acme.sh</text><text x="47" y="237">Proxmox VE</text><text x="47" y="270">Posh-ACME</text><text x="470" y="137">Request validation</text><text x="470" y="177">Challenges:</text><text x="470" y="211">HTTP-01</text><text x="470" y="242">DNS-01</text><text x="470" y="273">TLS-ALPN-01</text><text x="938" y="146">REST API</text><text x="938" y="190">CA private key</text><text x="938" y="224">Issues certificate</text></g></g>
+<g fill="none" stroke="#087F75" stroke-width="2" marker-end="url(#arrow)"><path d="M292 160H438"/><path d="M438 245H292"/><path d="M762 160H906"/><path d="M906 245H762"/></g>
+<g font-family="IBM Plex Sans, Arial, sans-serif" font-size="16" font-weight="600" fill="#0B131E" text-anchor="middle"><text x="365" y="144">ACME · CSR</text><text x="365" y="273">Certificate</text><text x="834" y="144">REST · CSR</text><text x="834" y="273">Certificate</text></g>
 </svg>

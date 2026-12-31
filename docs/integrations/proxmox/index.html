@@ -614,10 +614,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#configure-and-issue" class="md-nav__link">
+  <a href="#register-the-acme-account-in-the-node-shell" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Configure and issue
+        Register the ACME account in the node shell
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#issue-the-node-certificate-in-the-web-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Issue the node certificate in the web interface
       
     </span>
   </a>
@@ -805,10 +816,21 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#configure-and-issue" class="md-nav__link">
+  <a href="#register-the-acme-account-in-the-node-shell" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Configure and issue
+        Register the ACME account in the node shell
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#issue-the-node-certificate-in-the-web-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Issue the node certificate in the web interface
       
     </span>
   </a>
@@ -844,10 +866,21 @@
 <p><strong>Client status:</strong> Tested with Tikra by the maintainer; these steps have not
 been independently tested. Complete the <a href="../#before-issuing">common prerequisites</a>
 on each node, including HTTPS directory trust and challenge reachability.</p>
-<h2 id="configure-and-issue">Configure and issue<a class="headerlink" href="#configure-and-issue" title="Permanent link">&para;</a></h2>
-<p>In the Proxmox web interface, create an ACME account under <strong>Datacenter → ACME</strong>
-and choose the custom directory <code>https://acme.example.com/directory</code>. Configure
-EAB if required. Under the node's <strong>Certificates</strong> panel, select that account
+<h2 id="register-the-acme-account-in-the-node-shell">Register the ACME account in the node shell<a class="headerlink" href="#register-the-acme-account-in-the-node-shell" title="Permanent link">&para;</a></h2>
+<p>By default, the Proxmox VE web interface only offers preset ACME directories.
+To use Tikra's custom directory URL, run the following commands as <code>root</code> in
+the node shell. Replace the email address and directory URL with your own.</p>
+<p>This example assumes Tikra does not require External Account Binding (EAB).
+If EAB is required, check whether your version of
+<a href="https://pve.proxmox.com/pve-docs/pvenode.1.html"><code>pvenode</code></a> supports it
+before registering.</p>
+<div class="highlight"><pre><span></span><code>pvenode<span class="w"> </span>acme<span class="w"> </span>account<span class="w"> </span>register<span class="w"> </span>tikra<span class="w"> </span>admin@example.com<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--directory<span class="w"> </span>https://acme.example.com/directory
+pvenode<span class="w"> </span>acme<span class="w"> </span>account<span class="w"> </span>info<span class="w"> </span>tikra
+</code></pre></div>
+<p>Check that the account details show Tikra's directory URL.</p>
+<h2 id="issue-the-node-certificate-in-the-web-interface">Issue the node certificate in the web interface<a class="headerlink" href="#issue-the-node-certificate-in-the-web-interface" title="Permanent link">&para;</a></h2>
+<p>Open <strong>Node → System → Certificates → ACME</strong>, select the <code>tikra</code> account
 and add <code>server.example.com</code> as an ACME domain. Choose standalone HTTP
 validation or a configured DNS plugin, then order the certificate. HTTP
 validation requires Tikra to reach the node on port 80; DNS validation needs

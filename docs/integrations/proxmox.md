@@ -9,11 +9,28 @@ description: Configure a Proxmox VE ACME account and node certificate using Tikr
 been independently tested. Complete the [common prerequisites](index.md#before-issuing)
 on each node, including HTTPS directory trust and challenge reachability.
 
-## Configure and issue
+## Register the ACME account in the node shell
 
-In the Proxmox web interface, create an ACME account under **Datacenter → ACME**
-and choose the custom directory `https://acme.example.com/directory`. Configure
-EAB if required. Under the node's **Certificates** panel, select that account
+By default, the Proxmox VE web interface only offers preset ACME directories.
+To use Tikra's custom directory URL, run the following commands as `root` in
+the node shell. Replace the email address and directory URL with your own.
+
+This example assumes Tikra does not require External Account Binding (EAB).
+If EAB is required, check whether your version of
+[`pvenode`](https://pve.proxmox.com/pve-docs/pvenode.1.html) supports it
+before registering.
+
+```bash
+pvenode acme account register tikra admin@example.com \
+  --directory https://acme.example.com/directory
+pvenode acme account info tikra
+```
+
+Check that the account details show Tikra's directory URL.
+
+## Issue the node certificate in the web interface
+
+Open **Node → System → Certificates → ACME**, select the `tikra` account
 and add `server.example.com` as an ACME domain. Choose standalone HTTP
 validation or a configured DNS plugin, then order the certificate. HTTP
 validation requires Tikra to reach the node on port 80; DNS validation needs
